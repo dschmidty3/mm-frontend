@@ -87,7 +87,7 @@ const UploadStep = () => {
       </div>
 
       <div className="mt-6 flex justify-end">
-        {/* This Continue will route in WorkflowContainer; here we simply enable when files exist */}
+        {/* This Continue will route in WorkflowContainer; here is where we enable when files exist */}
       </div>
     </div>
   );
