@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { uploadFile } from '../api/upload';
+import { uploadFile } from '../api/Upload';
 import { useWorkflow } from '../store/workflowContext';
 import { v4 as uuidv4 } from 'uuid';
 
