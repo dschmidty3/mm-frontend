@@ -3,7 +3,7 @@ import { Routes, Route } from 'react-router-dom';
 import WorkflowContainer from '../components/WorkflowContainer';
 import UploadStep from '../steps/UploadStep';
 import DesignStep from '../steps/DesignStep';
-import PreviewStep from '../steps/PreviewStep';
+import PreviewStep from '../steps/PreviewStage';
 import DetailsStep from '../steps/DetailsStep';
 import DownloadStep from '../steps/DownloadStep';
 
@@ -30,15 +30,14 @@ const WorkflowPage = () => {
           <DetailsStep />
         </WorkflowContainer>
       } />
-      // order summary 
-
-      // order submission/payment 
+      {/* order summary */}
++      {/* order submission/payment */}
       <Route path="download" element={
         <WorkflowContainer title="Download" description="Download formatted files and upload packages" step={5} canProceed={true}>
           <DownloadStep />
         </WorkflowContainer>
       } />
-      <Route index element={<UploadStep />} />
+      {/* <Route index element={<UploadStep />} /> */}
     </Routes>
   );
 };

@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { uploadFile } from '../api/Upload';
-import { useWorkflow } from '../store/workflowContext';
+import { useWorkflow } from '../store/WorkflowContext';
 import { v4 as uuidv4 } from 'uuid';
 
 const UploadStep = () => {

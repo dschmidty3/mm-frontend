@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { useWorkflow } from '../store/workflowContext';
+import { useWorkflow } from '../store/WorkflowContext';
 import SaveProgressPrompt from './SaveProgressPrompt';
 import Progress from './ui/Progress';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -14,10 +14,18 @@ const steps = [
   { num: 5, label: 'Download', route: '/workflow/download' },
 ];
 
-const WorkflowContainer = ({ children, title, description, step, canProceed = false, onNext, onPrevious }) => {
+const WorkflowContainer = ({
+  children,
+  title,
+  description,
+  step,
+  canProceed = false,
+  onNext,
+  onPrevious
+}) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { currentStep, setCurrentStep, bookDetails, manuscriptFiles, preferences } = useWorkflow();
+  const { setCurrentStep, bookDetails, manuscriptFiles, preferences } = useWorkflow();
   const [showSavePrompt, setShowSavePrompt] = useState(false);
 
   const totalSteps = steps.length;
@@ -35,19 +43,12 @@ const WorkflowContainer = ({ children, title, description, step, canProceed = fa
   };
 
   const handleNext = () => {
-    // If not logged-in (no auth yet) and there's progress, show save prompt.
-    // Placeholder: you can integrate auth state check later
     const isAuthenticated = false;
     if (!isAuthenticated && hasProgress() && step === 1) {
       setShowSavePrompt(true);
       return;
     }
-
-    if (onNext) {
-      onNext();
-      return;
-    }
-
+    if (onNext) { onNext(); return; }
     if (step < totalSteps) {
       navigate(steps[step].route);
     }
@@ -63,10 +64,7 @@ const WorkflowContainer = ({ children, title, description, step, canProceed = fa
   };
 
   const handlePrevious = () => {
-    if (onPrevious) {
-      onPrevious();
-      return;
-    }
+    if (onPrevious) { onPrevious(); return; }
     if (step > 1) {
       navigate(steps[step - 2].route);
     } else {
@@ -94,8 +92,12 @@ const WorkflowContainer = ({ children, title, description, step, canProceed = fa
           <div className="flex items-center justify-center space-x-4 mb-8">
             {steps.map((s, i) => (
               <div key={s.num} className="flex items-center flex-1">
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-medium transition-colors
-                  ${s.num <= step ? 'bg-blue-600 text-white' : s.num === step + 1 ? 'bg-sky-100 text-sky-600' : 'bg-slate-100 text-slate-500'}`}>
+                <div
+                  className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-medium transition-colors
+                  ${s.num <= step ? 'bg-blue-600 text-white'
+                    : s.num === step + 1 ? 'bg-sky-100 text-sky-600'
+                    : 'bg-slate-100 text-slate-500'}`}
+                >
                   {s.num}
                 </div>
                 <span className="ml-3 text-sm font-medium hidden sm:block text-slate-600">{s.label}</span>
@@ -107,24 +109,42 @@ const WorkflowContainer = ({ children, title, description, step, canProceed = fa
           </div>
         </div>
 
-        <motion.div key={location.pathname} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.28 }}>
+        <motion.div
+          key={location.pathname}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -12 }}
+          transition={{ duration: 0.28 }}
+        >
           <div className="bg-white rounded-2xl shadow-sm p-8 mb-8">
             {children}
           </div>
         </motion.div>
 
         <div className="flex justify-between items-center">
-          <button onClick={handlePrevious} className="inline-flex items-center px-4 py-2 rounded-md border border-slate-200 bg-white text-slate-700">
-            <ChevronLeft className="w-4 h-4 mr-2" /> <span>{step === 1 ? 'Back to Home' : 'Previous'}</span>
+          <button
+            onClick={handlePrevious}
+            className="inline-flex items-center px-4 py-2 rounded-md border border-slate-200 bg-white text-slate-700"
+          >
+            <ChevronLeft className="w-4 h-4 mr-2" />
+            <span>{step === 1 ? 'Back to Home' : 'Previous'}</span>
           </button>
-          <button onClick={handleNext} disabled={!canProceed} className={`inline-flex items-center px-5 py-2 rounded-md text-white ${canProceed ? 'bg-blue-600 hover:bg-blue-700' : 'bg-slate-300'}`}>
+          <button
+            onClick={handleNext}
+            disabled={!canProceed}
+            className={`inline-flex items-center px-5 py-2 rounded-md text-white ${canProceed ? 'bg-blue-600 hover:bg-blue-700' : 'bg-slate-300'}`}
+          >
             <span className="mr-2">{step === totalSteps ? 'Complete' : 'Continue'}</span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      <SaveProgressPrompt isOpen={showSavePrompt} onClose={() => setShowSavePrompt(false)} onSaveWithoutAccount={handleSaveWithoutAccount} />
+      <SaveProgressPrompt
+        isOpen={showSavePrompt}
+        onClose={() => setShowSavePrompt(false)}
+        onSaveWithoutAccount={handleSaveWithoutAccount}
+      />
     </div>
   );
 };

@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import App from './app'; // Use capitalized App (React convention)
+import App from './App';
 import './index.css';
 import reportWebVitals from './reportWebVitals';
 
@@ -15,5 +15,4 @@ root.render(
   </React.StrictMode>
 );
 
-// Optional: Performance measurement
 reportWebVitals();

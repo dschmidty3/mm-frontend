@@ -9,3 +9,4 @@ const Progress = ({ value = 0 }) => {
 };
 
 export default Progress;
+
