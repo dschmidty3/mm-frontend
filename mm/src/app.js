@@ -1,8 +1,8 @@
 import React from 'react';
 import { Routes, Route, Link, NavLink } from 'react-router-dom';
-import Home from './pages/Home';
-import WorkflowPage from './pages/WorkflowPage';
-import { WorkflowProvider } from './store/WorkflowContext';
+import Home from './pages/home';
+import WorkflowPage from './pages/workflowPage';
+import { WorkflowProvider } from './store/workflowContext';
 // import './App.css'; // ⬅️ remove CRA styles so they don’t override Tailwind
 
 function App() {
