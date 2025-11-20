@@ -1,48 +1,43 @@
-import React, { useEffect, useMemo, useState } from 'react';
+// mm/src/steps/designStep.js
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWorkflow } from '../store/workflowContext';
+
+// Live Preview (right panel) text — three short paragraphs
+const LIVE_PARAS = [
+  'In the quiet town of Millbrook, where autumn leaves danced through cobblestone streets and the scent of fresh bread wafted from corner bakeries, something remarkable was about to unfold.',
+  'Margaret closed her weathered journal, its pages filled with decades of dreams and observations. Today marked the beginning of a new chapter—not just in her writing, but in her life.',
+  '"Every story begins with a single word," she whispered to herself, pen hovering over a fresh page. "And every word carries the weight of possibility."',
+];
+
+// One-line sample shown ONLY in the Typography cards on the left
+const SAMPLE_SENTENCE = 'The quick brown fox jumps over the lazy dog.';
 
 const TYPE_OPTIONS = [
   { key: 'hybrid', title: 'Hybrid Approach', desc: 'Serif body + sans headings', badge: 'AI Pick' },
   { key: 'serif',  title: 'Serif Fonts',     desc: 'Classic elegance for literary/traditional genres' },
   { key: 'sans',   title: 'Sans-Serif Fonts',desc: 'Modern appeal for contemporary/technical content' },
 ];
+
 const LAYOUT_OPTIONS = [
   { key: 'standard', title: 'Standard', desc: 'Balanced composition for broad appeal', badge: 'AI Pick' },
   { key: 'spacious', title: 'Spacious', desc: 'More white space and enhanced readability' },
-  { key: 'compact',  title: 'Compact',  desc: 'Efficient space utilization while readable' },
-];
-const TRIM_OPTIONS = [
-  { key: '5.5x8.5', title: '5.5\" × 8.5\"', desc: 'Versatile; great for mid-length books', badge: 'AI Pick' },
-  { key: '5x8',     title: '5\" × 8\"',     desc: 'Compact; romance, YA, poetry, shorter works' },
-  { key: '6x9',     title: '6\" × 9\"',     desc: 'Trade paperback; novels and longer works' },
+  { key: 'compact',  title: 'Compact',  desc: 'Efficient space utilization while maintaining readability' },
 ];
 
-const toSnippet = (text, chars = 180) => {
-  if (!text) return 'Add a .txt/.md file to see styled examples from your manuscript.';
-  const clean = text.replace(/\s+/g, ' ').trim();
-  return clean.length <= chars ? clean : clean.slice(0, chars).trim() + '…';
-};
+const TRIM_OPTIONS = [
+  { key: '5.5x8.5', title: '5.5" × 8.5"', desc: 'Versatile format for mid-length books', badge: 'AI Pick' },
+  { key: '5x8',     title: '5" × 8"',     desc: 'Compact; romance, YA, poetry, shorter works' },
+  { key: '6x9',     title: '6" × 9"',     desc: 'Trade paperback; novels and longer works' },
+];
 
 export default function DesignStep() {
-  const { design, setDesign, manuscriptFiles, primaryFileId } = useWorkflow();
+  const { design, setDesign } = useWorkflow();
   const nav = useNavigate();
 
-  // pick a main file
-  const mainFile = useMemo(() => {
-    const byId = manuscriptFiles.find((f) => f.id === primaryFileId);
-    if (byId) return byId;
-    const main = manuscriptFiles.find((f) => f.fileType === 'Main Manuscript' && f.status === 'done');
-    if (main) return main;
-    return manuscriptFiles.find((f) => f.status === 'done') || null;
-  }, [manuscriptFiles, primaryFileId]);
-
-  const snippet = useMemo(() => toSnippet(mainFile?.textContent, 180), [mainFile]);
-
-  // local phase: analyzing -> recommend
+  // analyzing → recommendations
   const [phase, setPhase] = useState(design.analyzed ? 'recommend' : 'analyzing');
 
-  // Robust auto-advance after ~1.2s (no external animation dependencies)
   useEffect(() => {
     if (phase !== 'analyzing') return;
     const t = setTimeout(() => {
@@ -52,7 +47,7 @@ export default function DesignStep() {
     return () => clearTimeout(t);
   }, [phase, setDesign]);
 
-  // saving → progress → navigate to preview
+  // save → progress → preview
   useEffect(() => {
     if (!design.saving) return;
     if (design.saveProgress >= 100) return;
@@ -72,12 +67,37 @@ export default function DesignStep() {
     }
   }, [design.saving, design.saveProgress, setDesign, nav]);
 
+  // selections
   const selectTypography = (key) =>
     setDesign((d) => ({ ...d, typography: key, layout: null, trim: null, stage: 'typography', saved: false }));
   const selectLayout = (key) =>
     setDesign((d) => ({ ...d, layout: key, saved: false }));
   const selectTrim = (key) =>
     setDesign((d) => ({ ...d, trim: key, saved: false }));
+
+  // live preview classes & trim sizing
+  const ty = design.typography || 'hybrid';
+  const layout = design.layout || 'standard';
+  const trimKey = design.trim || '5.5x8.5';
+  const trimText = trimKey.replace('x', '×');
+
+  const headingClass = ty === 'serif' ? 'font-serif' : 'font-sans';
+  const bodyClass    = ty === 'serif' ? 'font-serif' : ty === 'sans' ? 'font-sans' : 'font-serif';
+  const subheadClass = ty === 'hybrid' ? 'font-sans text-slate-500' : `${headingClass} text-slate-500`;
+
+  // Slight layout differences, but all readable and similar height
+  const layoutBodyClass =
+    layout === 'spacious' ? 'text-[16px] leading-8'
+    : layout === 'compact' ? 'text-[15px] leading-6'
+    : 'text-[15px] leading-7';
+
+  // Trim size affects PREVIEW WIDTH only; height is natural so text always fits
+  const previewWidthStyles = {
+    '5.5x8.5': { width: '21rem' },   // base size
+    '5x8':     { width: '19.5rem' }, // a bit narrower
+    '6x9':     { width: '22.5rem' }, // a bit wider
+  };
+  const previewStyle = previewWidthStyles[trimKey] || previewWidthStyles['5.5x8.5'];
 
   if (phase === 'analyzing') {
     return (
@@ -91,23 +111,11 @@ export default function DesignStep() {
     );
   }
 
-  // live preview classes
-  const ty = design.typography || 'hybrid';
-  const layout = design.layout || 'standard';
-  const trim = (design.trim || '5.5x8.5').replace('x', '×');
-
-  const headingClass = ty === 'serif' ? 'font-serif' : 'font-sans';
-  const bodyClass    = ty === 'serif' ? 'font-serif' : ty === 'sans' ? 'font-sans' : 'font-serif';
-  const subheadClass = ty === 'hybrid' ? 'font-sans text-slate-500' : `${headingClass} text-slate-500`;
-  const layoutBodyClass =
-    layout === 'spacious' ? 'text-[17px] leading-8'
-    : layout === 'compact' ? 'text-[15px] leading-6'
-    : 'text-base leading-7';
-
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      {/* LEFT: options fed by uploaded snippet */}
+      {/* LEFT: option cards */}
       <div className="space-y-6">
+        {/* TYPOGRAPHY — keep the one-line sample */}
         {design.stage === 'typography' && (
           <section className="space-y-4">
             <h3 className="text-2xl font-semibold">Typography</h3>
@@ -147,7 +155,7 @@ export default function DesignStep() {
                     </div>
                   </div>
                   <div className={`mt-3 text-slate-800 ${b}`}>
-                    {snippet}
+                    {SAMPLE_SENTENCE}
                   </div>
                 </button>
               );
@@ -155,6 +163,7 @@ export default function DesignStep() {
           </section>
         )}
 
+        {/* LAYOUT — title + description only */}
         {design.stage === 'layout' && (
           <section className="space-y-4">
             <h3 className="text-2xl font-semibold">Layout Density</h3>
@@ -166,10 +175,6 @@ export default function DesignStep() {
             </div>
             {LAYOUT_OPTIONS.map((opt) => {
               const active = design.layout === opt.key;
-              const cls =
-                opt.key === 'spacious' ? 'text-[17px] leading-8'
-                : opt.key === 'compact'  ? 'text-[15px] leading-6'
-                : 'text-base leading-7';
               return (
                 <button
                   key={opt.key}
@@ -196,15 +201,13 @@ export default function DesignStep() {
                       <div className="text-sm text-slate-600 mt-1">{opt.desc}</div>
                     </div>
                   </div>
-                  <div className={`mt-3 text-slate-800 ${bodyClass} ${cls}`}>
-                    {snippet}
-                  </div>
                 </button>
               );
             })}
           </section>
         )}
 
+        {/* TRIM SIZE — title + description only */}
         {design.stage === 'trim' && (
           <section className="space-y-4">
             <h3 className="text-2xl font-semibold">Trim Size</h3>
@@ -242,15 +245,13 @@ export default function DesignStep() {
                       <div className="text-sm text-slate-600 mt-1">{opt.desc}</div>
                     </div>
                   </div>
-                  <div className={`mt-3 text-slate-800 ${bodyClass} ${layoutBodyClass}`}>
-                    {snippet}
-                  </div>
                 </button>
               );
             })}
           </section>
         )}
 
+        {/* SUMMARY */}
         {design.stage === 'summary' && (
           <section className="space-y-4">
             <h3 className="text-2xl font-semibold">Design Summary</h3>
@@ -266,44 +267,47 @@ export default function DesignStep() {
                 </div>
                 <div>
                   <div className="text-xs uppercase text-slate-500 mb-1">Trim</div>
-                  <div className="font-medium">{(design.trim || '—').replace('x', '×')}"</div>
+                  <div className="font-medium">{trimText}"</div>
                 </div>
               </div>
 
-              <div className="mt-4 border rounded-lg p-3 bg-slate-50">
-                <div className={`text-slate-800 ${bodyClass} ${layoutBodyClass}`}>
-                  {snippet}
-                </div>
+              <div className="mt-6">
+                {design.saving && (
+                  <>
+                    <div className="text-sm text-slate-600 mb-1">Saving your design… {design.saveProgress}%</div>
+                    <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
+                      <div className="h-2 bg-blue-600 transition-all" style={{ width: `${design.saveProgress}%` }} />
+                    </div>
+                  </>
+                )}
               </div>
-
-              {design.saving && (
-                <div className="mt-6">
-                  <div className="text-sm text-slate-600 mb-1">Saving your design… {design.saveProgress}%</div>
-                  <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
-                    <div className="h-2 bg-blue-600 transition-all" style={{ width: `${design.saveProgress}%` }} />
-                  </div>
-                </div>
-              )}
             </div>
           </section>
         )}
       </div>
 
-      {/* RIGHT: live preview */}
+      {/* RIGHT: Live Preview with three distinct paragraphs, width changes by trim */}
       <div className="bg-white rounded-2xl p-6 shadow-sm">
-        <div className="text-sm text-slate-500 mb-2">Live Preview – {trim}" Format</div>
-        <div className="border rounded-xl p-6 shadow-sm">
+        <div className="text-sm text-slate-500 mb-2">
+          Live Preview – {trimText}" Format
+        </div>
+        <div
+          className="border rounded-xl p-6 shadow-sm mx-auto"
+          style={previewStyle}
+        >
           <h2 className={`text-3xl font-bold mb-2 ${headingClass}`}>Chapter One</h2>
           <h3 className={`text-xl mb-4 ${subheadClass}`}>The Beginning</h3>
-          <p className={`mb-3 ${bodyClass} ${layoutBodyClass}`}>{snippet}</p>
-          <p className={`mb-3 ${bodyClass} ${layoutBodyClass}`}>{snippet}</p>
+          {LIVE_PARAS.map((p, i) => (
+            <p key={i} className={`mb-3 ${bodyClass} ${layoutBodyClass}`}>{p}</p>
+          ))}
           <div className="mt-6 text-xs text-slate-500 grid grid-cols-3 gap-2">
             <div>Typography <span className="font-medium capitalize">{ty}</span></div>
             <div>Layout <span className="font-medium capitalize">{layout}</span></div>
-            <div>Size <span className="font-medium">{trim}"</span></div>
+            <div>Size <span className="font-medium">{trimText}"</span></div>
           </div>
         </div>
       </div>
     </div>
   );
 }
+
