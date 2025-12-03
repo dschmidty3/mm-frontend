@@ -1,56 +1,48 @@
-// mm/src/steps/UploadStep.js
+// mm/src/steps/uploadStep.js
 import React, { useRef, useState } from 'react';
-import { v4 as uuidv4 } from 'uuid';
 import { uploadFile } from '../api/upload';
 import { useWorkflow } from '../store/workflowContext';
+import { v4 as uuidv4 } from 'uuid';
 
 const UploadStep = () => {
-  const { manuscriptFiles, addFile, setPreviewText } = useWorkflow();
+  const { manuscriptFiles, addFile } = useWorkflow();
   const [progress, setProgress] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
-  const fileRef = useRef(null);
+  const fileRef = useRef();
 
   const handleFiles = async (files) => {
     if (!files || files.length === 0) return;
     const file = files[0];
-
-    // Read local text so Preview can show real manuscript pages
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const text = String(e.target?.result || '');
-      // Limit to first 200k chars for performance (optional)
-      setPreviewText(text.slice(0, 200000));
-    };
-    // This works well for .txt / .md; for Word/PDF you'd need a server parser later
-    reader.readAsText(file);
 
     const id = uuidv4();
     const baseMeta = {
       id,
       name: file.name,
       size: file.size,
-    };
-
-    // Optimistically show "uploading" file
-    addFile({
-      ...baseMeta,
       status: 'uploading',
       progress: 0,
-    });
+      file, // keep the actual File object for the Preview step
+    };
+
+    // Add initial entry
+    addFile(baseMeta);
 
     setIsUploading(true);
     try {
       const resp = await uploadFile(file, (pct) => {
         setProgress(pct);
-        // you could also update progress in the store if desired
+        // In a production setup you’d also propagate this progress
+        // into global state keyed by `id`.
       });
 
+      // Mark as done (keeping the same id and File object)
       addFile({
         ...baseMeta,
         status: 'done',
         progress: 100,
-        serverResponse: resp.data,
+        serverResponse: resp?.data,
       });
+
       setProgress(100);
     } catch (err) {
       console.error('Upload failed', err);
@@ -77,7 +69,7 @@ const UploadStep = () => {
   return (
     <div>
       <div className="border-2 border-dashed border-slate-200 rounded-xl p-8 flex flex-col items-center">
-        <div className="mb-4 text-slate-700">
+        <div className="mb-4 text-slate-700 text-center">
           <h3 className="text-2xl font-semibold">Upload Your Book Files</h3>
           <p className="text-sm text-slate-500">
             PDF, DOCX, TXT, MD — up to 50MB
@@ -97,7 +89,7 @@ const UploadStep = () => {
               className="hidden"
             />
             <button
-              onClick={() => fileRef.current && fileRef.current.click()}
+              onClick={() => fileRef.current?.click()}
               className="px-6 py-3 bg-blue-600 text-white rounded-md shadow"
             >
               Upload a file
@@ -110,7 +102,7 @@ const UploadStep = () => {
 
         <div className="mt-6 w-full">
           {isUploading && (
-            <div className="w-full bg-slate-100 rounded overflow-hidden mb-3">
+            <div className="w-full bg-slate-100 rounded overflow-hidden">
               <div
                 style={{ width: `${progress}%` }}
                 className="h-2 bg-blue-600 transition-all"
@@ -121,7 +113,7 @@ const UploadStep = () => {
             </div>
           )}
 
-          <div className="mt-2">
+          <div className="mt-4">
             <h4 className="text-sm font-medium text-slate-700">Files</h4>
             <ul className="mt-2 space-y-2">
               {manuscriptFiles.map((f) => (
@@ -146,7 +138,7 @@ const UploadStep = () => {
       </div>
 
       <div className="mt-6 flex justify-end">
-        {/* Continue button is controlled in WorkflowContainer; no button here */}
+        {/* Continue button is handled in WorkflowContainer */}
       </div>
     </div>
   );
