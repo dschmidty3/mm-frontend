@@ -1,83 +1,91 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+// mm/src/store/workflowContext.js
+import React, { createContext, useContext, useState } from 'react';
 
-const Ctx = createContext(null);
+const WorkflowContext = createContext(null);
 
-export function WorkflowProvider({ children }) {
-  const [currentStep, setCurrentStep] = useState(1);
-
-  // Upload state
-  // Phases within the Upload route: 'select' | 'ready' | 'metadata'
-  const [uploadPhase, setUploadPhase] = useState('select');
-
-  const [manuscriptFiles, setManuscriptFiles] = useState([]);
-  const [primaryFileId, setPrimaryFileId] = useState(null);
-
-  // Book data
-  const [bookDetails, setBookDetails] = useState({});
-  const [preferences, setPreferences] = useState({});
-
-  // Design sub-stages
-  // 'typography' | 'layout' | 'trim' | 'summary'
-  const [design, setDesign] = useState({
-    analyzed: false,
-    stage: 'typography',
-    typography: null,
-    layout: null,
-    trim: null,
-    saving: false,
-    saveProgress: 0,
-    saved: false,
+export const WorkflowProvider = ({ children }) => {
+  // ----- Book details (Upload metadata stage) -----
+  const [bookDetails, setBookDetails] = useState({
+    title: '',
+    author: '',
+    category: '',
+    subcategory: '',
   });
 
-  const addFile = useCallback((fileMeta) => {
+  // ----- Uploaded files -----
+  const [manuscriptFiles, setManuscriptFiles] = useState([]);
+
+  const addFile = (file) => {
     setManuscriptFiles((prev) => {
-      const i = prev.findIndex((f) => f.id === fileMeta.id);
-      if (i >= 0) {
-        const copy = prev.slice();
-        copy[i] = { ...copy[i], ...fileMeta };
-        return copy;
-      }
-      const next = [...prev, fileMeta];
-      if (!primaryFileId) {
-        // first file becomes primary by default
-        setPrimaryFileId(fileMeta.id);
-      }
-      return next;
+      // Replace by id if it already exists
+      const others = prev.filter((f) => f.id !== file.id);
+      return [...others, file];
     });
-  }, [primaryFileId]);
-
-  const updateFile = useCallback((id, patch) => {
-    setManuscriptFiles((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
-  }, []);
-
-  const removeFile = useCallback((id) => {
-    setManuscriptFiles((prev) => prev.filter((f) => f.id !== id));
-    setPrimaryFileId((cur) => (cur === id ? null : cur));
-  }, []);
-
-  const value = {
-    // global step
-    currentStep, setCurrentStep,
-
-    // upload
-    uploadPhase, setUploadPhase,
-    manuscriptFiles, addFile, updateFile, removeFile,
-    primaryFileId, setPrimaryFileId,
-
-    // book
-    bookDetails, setBookDetails,
-    preferences, setPreferences,
-
-    // design
-    design, setDesign,
   };
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
-}
+  // ----- Generic preferences object (used in WorkflowContainer.hasProgress) -----
+  const [preferences, setPreferences] = useState({});
 
-export function useWorkflow() {
-  const ctx = useContext(Ctx);
-  if (!ctx) throw new Error('useWorkflow must be used within a WorkflowProvider');
+  // ----- Upload phase: 'select' -> 'ready' -> 'metadata' -----
+  const [uploadPhase, setUploadPhase] = useState('select');
+
+  // ----- Design selections (Design step) -----
+  const [design, setDesign] = useState({
+    analyzed: false,
+    stage: 'typography', // 'typography' | 'layout' | 'trim' | 'summary'
+    typography: 'hybrid',
+    layout: 'standard',
+    trim: '6x9',
+  });
+
+  // ----- Step indicator for the workflow header -----
+  const [currentStep, setCurrentStep] = useState(1);
+
+  // ----- Raw manuscript text used by Preview step -----
+  // This is populated in UploadStep when the user uploads a file.
+  const [previewText, setPreviewText] = useState('');
+
+  const value = {
+    // book details
+    bookDetails,
+    setBookDetails,
+
+    // files
+    manuscriptFiles,
+    addFile,
+
+    // generic user / design preferences
+    preferences,
+    setPreferences,
+
+    // upload-phase sub-wizard
+    uploadPhase,
+    setUploadPhase,
+
+    // design selections
+    design,
+    setDesign,
+
+    // step indicator
+    currentStep,
+    setCurrentStep,
+
+    // text for preview
+    previewText,
+    setPreviewText,
+  };
+
+  return (
+    <WorkflowContext.Provider value={value}>
+      {children}
+    </WorkflowContext.Provider>
+  );
+};
+
+export const useWorkflow = () => {
+  const ctx = useContext(WorkflowContext);
+  if (!ctx) {
+    throw new Error('useWorkflow must be used inside a WorkflowProvider');
+  }
   return ctx;
-}
-
+};
