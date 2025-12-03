@@ -53,7 +53,7 @@ export default function UploadStep() {
     if (canReadAsText(file)) {
       try { textContent = await file.text(); } catch { /* noop */ }
     }
-
+// ACTION: need to fix this so it could be any file type 
     addFile({
       id,
       name: file.name,
@@ -88,7 +88,7 @@ export default function UploadStep() {
 
   const onChoose = (e) => handleFiles(e.target.files);
   const onDrop = (e) => { e.preventDefault(); handleFiles(e.dataTransfer.files); };
-
+// ACTION: fix this so it could be any file type outside of Main Manuscript 
   const onChangeFileType = (id, type) => {
     updateFile(id, { fileType: type });
     if (type === 'Main Manuscript') setPrimaryFileId(id);
@@ -167,7 +167,7 @@ export default function UploadStep() {
                     )}
                   </div>
                 </div>
-
+{/* ACTION: fix this so it doesnt reference just Main Manuscirpt*/}
                 <div className="flex items-center gap-2">
                   <select
                     value={f.fileType || 'Main Manuscript'}
@@ -289,7 +289,7 @@ export default function UploadStep() {
                       <div className="text-xs text-slate-500">{(f.size / 1024).toFixed(2)} KB</div>
                     </div>
                   </div>
-
+{/*Change so not reference just filemtype Manuscrit Main */}
                   <div className="flex items-center gap-2">
                     <select
                       value={f.fileType || 'Main Manuscript'}

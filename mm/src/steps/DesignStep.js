@@ -14,21 +14,21 @@ const LIVE_PARAS = [
 const SAMPLE_SENTENCE = 'The quick brown fox jumps over the lazy dog.';
 
 const TYPE_OPTIONS = [
-  { key: 'hybrid', title: 'Hybrid Approach', desc: 'Serif body + sans headings', badge: 'AI Pick' },
+  { key: 'hybrid', title: 'Hybrid Approach', desc: 'Strategic combination using serif for body and sans-serif for headings', badge: 'AI Pick' },
   { key: 'serif',  title: 'Serif Fonts',     desc: 'Classic elegance for literary/traditional genres' },
   { key: 'sans',   title: 'Sans-Serif Fonts',desc: 'Modern appeal for contemporary/technical content' },
 ];
 
 const LAYOUT_OPTIONS = [
-  { key: 'standard', title: 'Standard', desc: 'Balanced composition for broad appeal', badge: 'AI Pick' },
+  { key: 'standard', title: 'Standard', desc: 'Balanced composition for broad appeal and professional appearance', badge: 'AI Pick' },
   { key: 'spacious', title: 'Spacious', desc: 'More white space and enhanced readability' },
   { key: 'compact',  title: 'Compact',  desc: 'Efficient space utilization while maintaining readability' },
 ];
 
 const TRIM_OPTIONS = [
-  { key: '5.5x8.5', title: '5.5" × 8.5"', desc: 'Versatile format for mid-length books', badge: 'AI Pick' },
-  { key: '5x8',     title: '5" × 8"',     desc: 'Compact; romance, YA, poetry, shorter works' },
-  { key: '6x9',     title: '6" × 9"',     desc: 'Trade paperback; novels and longer works' },
+  { key: '5.5x8.5', title: '5.5" × 8.5"', desc: 'Versatile format that works well for mid-length books', badge: 'AI Pick' },
+  { key: '5x8',     title: '5" × 8"',     desc: 'Compact format ideal for shorter works like romance, YA, and poetry' },
+  { key: '6x9',     title: '6" × 9"',     desc: 'Standard trade paperback format perfect for novels and longer works' },
 ];
 
 export default function DesignStep() {
@@ -98,6 +98,14 @@ export default function DesignStep() {
     '6x9':     { width: '22.5rem' }, // a bit wider
   };
   const previewStyle = previewWidthStyles[trimKey] || previewWidthStyles['5.5x8.5'];
+
+  // Lookups for Design Summary
+  const typographyOption =
+    TYPE_OPTIONS.find(o => o.key === design.typography) || TYPE_OPTIONS[0];
+  const layoutOption =
+    LAYOUT_OPTIONS.find(o => o.key === design.layout) || LAYOUT_OPTIONS[0];
+  const trimOption =
+    TRIM_OPTIONS.find(o => o.key === trimKey) || TRIM_OPTIONS[0];
 
   if (phase === 'analyzing') {
     return (
@@ -251,36 +259,52 @@ export default function DesignStep() {
           </section>
         )}
 
-        {/* SUMMARY */}
+        {/* SUMMARY — styled like your screenshot */}
         {design.stage === 'summary' && (
           <section className="space-y-4">
-            <h3 className="text-2xl font-semibold">Design Summary</h3>
-            <div className="border rounded-xl p-4 bg-white">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <div className="text-xs uppercase text-slate-500 mb-1">Typography</div>
-                  <div className="font-medium capitalize">{design.typography || '-'}</div>
-                </div>
-                <div>
-                  <div className="text-xs uppercase text-slate-500 mb-1">Layout</div>
-                  <div className="font-medium capitalize">{design.layout || '-'}</div>
-                </div>
-                <div>
-                  <div className="text-xs uppercase text-slate-500 mb-1">Trim</div>
-                  <div className="font-medium">{trimText}"</div>
-                </div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-2xl font-semibold">Design Summary</h3>
+              <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-600 text-white text-xs">
+                ✓
+              </span>
+            </div>
+
+            <div className="border rounded-2xl p-6 bg-white space-y-4">
+              {/* Typography block */}
+              <div className="rounded-xl bg-slate-50 px-4 py-3">
+                <div className="text-xs uppercase tracking-wide text-slate-500 mb-1">Typography</div>
+                <div className="font-semibold text-slate-900">{typographyOption.title.replace(' Approach', '')}</div>
+                <div className="text-sm text-slate-600 mt-1">{typographyOption.desc}</div>
               </div>
 
-              <div className="mt-6">
-                {design.saving && (
-                  <>
-                    <div className="text-sm text-slate-600 mb-1">Saving your design… {design.saveProgress}%</div>
-                    <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
-                      <div className="h-2 bg-blue-600 transition-all" style={{ width: `${design.saveProgress}%` }} />
-                    </div>
-                  </>
-                )}
+              {/* Layout block */}
+              <div className="rounded-xl bg-slate-50 px-4 py-3">
+                <div className="text-xs uppercase tracking-wide text-slate-500 mb-1">Layout Density</div>
+                <div className="font-semibold text-slate-900">{layoutOption.title}</div>
+                <div className="text-sm text-slate-600 mt-1">{layoutOption.desc}</div>
               </div>
+
+              {/* Trim block */}
+              <div className="rounded-xl bg-slate-50 px-4 py-3">
+                <div className="text-xs uppercase tracking-wide text-slate-500 mb-1">Book Size</div>
+                <div className="font-semibold text-slate-900">{trimOption.title}</div>
+                <div className="text-sm text-slate-600 mt-1">{trimOption.desc}</div>
+              </div>
+
+              {/* Optional save progress bar if currently saving */}
+              {design.saving && (
+                <div className="pt-2">
+                  <div className="text-sm text-slate-600 mb-1">
+                    Saving your design… {design.saveProgress}%
+                  </div>
+                  <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      className="h-2 bg-blue-600 transition-all"
+                      style={{ width: `${design.saveProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </section>
         )}

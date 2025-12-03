@@ -23,7 +23,7 @@ function WorkflowContainer({
   onNext,
   onPrevious,
   hideNext = false,
-  disableSavePrompt = false, // NEW: skip the save modal on this page when true
+  disableSavePrompt = false, 
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -145,7 +145,7 @@ function WorkflowContainer({
       <SaveProgressPrompt
         isOpen={showSavePrompt}
         onClose={() => setShowSavePrompt(false)}
-        onSaveWithoutAccount={handleSaveAndContinue} // <-- now advances
+        onSaveWithoutAccount={handleSaveAndContinue} 
       />
     </div>
   );

@@ -14,7 +14,7 @@ export const uploadFile = (file, onProgress) => {
       const total = file.size || 1024 * 300; // pretend 300KB if unknown
       let loaded = 0;
       const interval = setInterval(() => {
-        loaded += total / 12; // ~12 ticks to finish
+        loaded += total / 12; 
         const pct = Math.min(100, Math.round((loaded / total) * 100));
         onProgress && onProgress(pct);
         if (pct >= 100) {
