@@ -51,7 +51,7 @@ const UploadStep = () => {
   const {
     manuscriptFiles = [],
     addFile,
-    removeFile, // if your context doesn't have this, see note below
+    removeFile, 
     setUploadPhase,
     uploadPhase = 'select',
     bookDetails,
@@ -70,8 +70,6 @@ const UploadStep = () => {
   }, [category]);
 
   const upsertFile = (fileObj) => {
-    // Your store's addFile should behave like an upsert by id.
-    // If it currently "pushes" duplicates, we should fix that in workflowContext next.
     addFile(fileObj);
   };
 
@@ -131,8 +129,6 @@ const UploadStep = () => {
   };
 
   const onStartAnalysis = () => {
-    // This is the missing piece you asked for:
-    // clicking the blue button transitions to metadata phase
     setUploadPhase('metadata');
   };
 
@@ -145,8 +141,7 @@ const UploadStep = () => {
       removeFile(id);
       return;
     }
-    // If removeFile doesn't exist, we can’t safely delete from here without editing workflowContext.
-    // We'll handle that next if needed.
+
     console.warn('removeFile is not defined in workflowContext');
   };
 
@@ -195,9 +190,9 @@ const UploadStep = () => {
     </li>
   );
 
-  // ----------------------------
+
   // PHASE 1: SELECT (upload dropzone)
-  // ----------------------------
+
   if (uploadPhase === 'select') {
     return (
       <div className="border-2 border-dashed border-slate-200 rounded-xl p-8 flex flex-col items-center bg-white">
@@ -243,9 +238,9 @@ const UploadStep = () => {
     );
   }
 
-  // ----------------------------
+
   // PHASE 2: READY (Start AI Analysis screen)
-  // ----------------------------
+
   if (uploadPhase === 'ready') {
     return (
       <div className="border border-slate-200 rounded-xl p-8 bg-white">
@@ -285,9 +280,9 @@ const UploadStep = () => {
     );
   }
 
-  // ----------------------------
+
   // PHASE 3: METADATA (Basic Info + Organize Files)
-  // ----------------------------
+
   return (
     <div className="space-y-8">
       {/* Basic Information */}
@@ -352,7 +347,7 @@ const UploadStep = () => {
         </div>
       </div>
 
-      {/* Organize Your Files */}
+      {/* Organize Files */}
       <div className="border border-slate-200 rounded-xl p-8 bg-white">
         <h3 className="text-2xl font-semibold text-slate-900">Organize Your Files</h3>
         <p className="text-sm text-slate-500 mt-2">
