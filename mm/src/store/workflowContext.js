@@ -4,15 +4,13 @@ import React, { createContext, useContext, useMemo, useState } from 'react';
 const WorkflowContext = createContext(null);
 
 export const WorkflowProvider = ({ children }) => {
-  /**
-   * Upload phases:
-   *  - select: initial upload dropzone
-   *  - ready:  after at least one file uploaded (shows "Start AI Analysis")
-   *  - metadata: Basic Information + Organize Your Files screen
-   */
+  // Upload phase controls what the Upload route renders:
+  // select   -> initial upload dropzone
+  // ready    -> after at least one file uploaded (shows "Start AI Analysis" button)
+  // metadata -> Basic Information + Organize Your Files
   const [uploadPhase, setUploadPhase] = useState('select');
 
-  // Book details collected in upload metadata step
+  // Book details collected in metadata (upload step)
   const [bookDetails, setBookDetails] = useState({
     title: '',
     author: '',
@@ -20,19 +18,19 @@ export const WorkflowProvider = ({ children }) => {
     subcategory: '',
   });
 
-  // Manuscript file list (metadata + file object for preview extraction)
+  // Manuscript files in upload step
   const [manuscriptFiles, setManuscriptFiles] = useState([]);
 
-  // Design choices (mini-wizard inside Design step)
+  // Design choices
   const [design, setDesign] = useState({
     analyzed: false,
     stage: 'typography', // typography -> layout -> trim -> summary
-    typography: null, // e.g. 'serif' | 'sans' | 'hybrid' etc
-    layout: null, // e.g. 'standard' | 'spacious' | 'compact'
-    trim: null, // e.g. '5.5x8.5' | '5x8' | '6x9'
+    typography: null,
+    layout: null,
+    trim: null,
   });
 
-  // Details step form state (Step 4)
+  // Details step (multi-select capable)
   const [details, setDetails] = useState({
     // Author Information
     prefix: '',
@@ -47,31 +45,35 @@ export const WorkflowProvider = ({ children }) => {
     description: '',
     primaryLanguage: 'English',
 
-    // Target Audience
-    ageRange: 'All Ages',
+    // Multi-select areas
+    ageRanges: ['All Ages'], // default to All Ages
     demographics: [],
-    marketPositioning: '',
+    distributionChannels: [],
 
-    // Publishing Goals
-    distributionChannels: ['Amazon KDP'],
+    // Other fields
+    marketPositioning: '',
     publishingTimeline: '',
     authorExperienceLevel: '',
-
-    // Additional Info
     seriesInformation: '',
     brandingPreferences: '',
     marketingObjectives: '',
   });
 
-  // --- helpers ---
-  // Upsert a file (replace by id if exists; otherwise add)
-  const upsertFile = (fileMeta) => {
-    if (!fileMeta?.id) return;
+  // ✅ Order / Payment tracking
+  const [order, setOrder] = useState({
+    packageId: 'standard',
+    deliveryEmail: '',
+    paymentStatus: 'idle', // idle | processing | paid | failed
+    lastCheckoutSessionId: '',
+  });
 
+  // ---- helpers ----
+
+  // Upsert (replace by id if exists; otherwise add)
+  const upsertFile = (fileMeta) => {
     setManuscriptFiles((prev) => {
       const idx = prev.findIndex((f) => f.id === fileMeta.id);
       if (idx === -1) return [...prev, fileMeta];
-
       const next = [...prev];
       next[idx] = { ...next[idx], ...fileMeta };
       return next;
@@ -82,42 +84,8 @@ export const WorkflowProvider = ({ children }) => {
     setManuscriptFiles((prev) => prev.filter((f) => f.id !== id));
   };
 
-  const resetWorkflow = () => {
-    setUploadPhase('select');
-    setBookDetails({ title: '', author: '', category: '', subcategory: '' });
-    setManuscriptFiles([]);
-    setDesign({
-      analyzed: false,
-      stage: 'typography',
-      typography: null,
-      layout: null,
-      trim: null,
-    });
-    setDetails({
-      prefix: '',
-      firstName: '',
-      middleName: '',
-      lastName: '',
-      suffix: '',
-      contributors: [],
-      subtitle: '',
-      description: '',
-      primaryLanguage: 'English',
-      ageRange: 'All Ages',
-      demographics: [],
-      marketPositioning: '',
-      distributionChannels: ['Amazon KDP'],
-      publishingTimeline: '',
-      authorExperienceLevel: '',
-      seriesInformation: '',
-      brandingPreferences: '',
-      marketingObjectives: '',
-    });
-  };
-
   const value = useMemo(
     () => ({
-      // upload state
       uploadPhase,
       setUploadPhase,
 
@@ -126,21 +94,20 @@ export const WorkflowProvider = ({ children }) => {
 
       manuscriptFiles,
       setManuscriptFiles,
-      addFile: upsertFile, // keep existing API name
+      addFile: upsertFile, // keep your existing API name
       removeFile,
 
-      // design state
       design,
       setDesign,
 
-      // details state
       details,
       setDetails,
 
-      // utilities
-      resetWorkflow,
+      // ✅ Order / payment
+      order,
+      setOrder,
     }),
-    [uploadPhase, bookDetails, manuscriptFiles, design, details]
+    [uploadPhase, bookDetails, manuscriptFiles, design, details, order]
   );
 
   return <WorkflowContext.Provider value={value}>{children}</WorkflowContext.Provider>;

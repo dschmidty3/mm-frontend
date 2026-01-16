@@ -1,5 +1,5 @@
 // mm/src/steps/detailsStep.js
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useWorkflow } from '../store/workflowContext';
 
 const AGE_OPTIONS = [
@@ -43,13 +43,17 @@ const EXPERIENCE = [
   'Professional writer',
 ];
 
+const ALL_AGES = 'All Ages';
+
 const Pill = ({ selected, children, onClick }) => (
   <button
     type="button"
     onClick={onClick}
     className={[
-      'px-3 py-1 rounded-full border text-sm',
-      selected ? 'border-blue-600 text-blue-700 bg-blue-50' : 'border-slate-200 text-slate-700 bg-white',
+      'px-3 py-1 rounded-full border text-sm transition',
+      selected
+        ? 'border-blue-600 text-blue-700 bg-blue-50'
+        : 'border-slate-200 text-slate-700 bg-white hover:border-slate-300',
     ].join(' ')}
   >
     {children}
@@ -69,12 +73,21 @@ const Label = ({ children, required }) => (
   </label>
 );
 
+const Helper = ({ show, children }) =>
+  show ? <div className="mt-2 text-xs text-red-600">{children}</div> : null;
+
 const Input = (props) => (
-  <input {...props} className={['mt-2 w-full border rounded-md px-3 py-2', props.className || ''].join(' ')} />
+  <input
+    {...props}
+    className={['mt-2 w-full border rounded-md px-3 py-2', props.className || ''].join(' ')}
+  />
 );
 
 const Select = (props) => (
-  <select {...props} className={['mt-2 w-full border rounded-md px-3 py-2', props.className || ''].join(' ')} />
+  <select
+    {...props}
+    className={['mt-2 w-full border rounded-md px-3 py-2', props.className || ''].join(' ')}
+  />
 );
 
 const Textarea = (props) => (
@@ -87,15 +100,65 @@ const Textarea = (props) => (
 const DetailsStep = () => {
   const { details, setDetails } = useWorkflow();
 
+  // ✅ Default Age Range to "All Ages" (prevents "required but empty" confusion)
+  useEffect(() => {
+    const current = Array.isArray(details?.ageRanges) ? details.ageRanges : [];
+    if (current.length === 0) {
+      setDetails({ ...details, ageRanges: [ALL_AGES] });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const toggleFromArray = (key, value) => {
-    const current = details[key] || [];
+    const current = Array.isArray(details[key]) ? details[key] : [];
     const exists = current.includes(value);
     const next = exists ? current.filter((v) => v !== value) : [...current, value];
     setDetails({ ...details, [key]: next });
   };
 
+  // ✅ Special rules for ageRanges + "All Ages"
+  const toggleAge = (age) => {
+    const current = Array.isArray(details.ageRanges) ? details.ageRanges : [];
+
+    // Click "All Ages" => force only All Ages
+    if (age === ALL_AGES) {
+      setDetails({ ...details, ageRanges: [ALL_AGES] });
+      return;
+    }
+
+    // Click a specific age:
+    // If All Ages is selected, remove it first
+    let next = current.filter((a) => a !== ALL_AGES);
+
+    const exists = next.includes(age);
+    if (exists) {
+      next = next.filter((a) => a !== age);
+    } else {
+      next = [...next, age];
+    }
+
+    // If nothing selected, fallback to All Ages
+    if (next.length === 0) next = [ALL_AGES];
+
+    setDetails({ ...details, ageRanges: next });
+  };
+
   const toggleChannel = (channel) => toggleFromArray('distributionChannels', channel);
   const toggleDemo = (demo) => toggleFromArray('demographics', demo);
+
+  const isAgeSelected = (age) => {
+    const current = Array.isArray(details.ageRanges) ? details.ageRanges : [];
+    return current.includes(age);
+  };
+
+  // Required checks (used for inline helper messages)
+  const reqFirst = (details.firstName || '').trim().length > 0;
+  const reqLast = (details.lastName || '').trim().length > 0;
+  const reqAge = Array.isArray(details.ageRanges) && details.ageRanges.length > 0;
+  const reqDemo = Array.isArray(details.demographics) && details.demographics.length > 0;
+  const reqChannels =
+    Array.isArray(details.distributionChannels) && details.distributionChannels.length > 0;
+  const reqExp = (details.authorExperienceLevel || '').trim().length > 0;
 
   return (
     <div className="space-y-6">
@@ -118,6 +181,7 @@ const DetailsStep = () => {
               value={details.firstName}
               onChange={(e) => setDetails({ ...details, firstName: e.target.value })}
             />
+            <Helper show={!reqFirst}>First name is required.</Helper>
           </div>
 
           <div>
@@ -136,6 +200,7 @@ const DetailsStep = () => {
               value={details.lastName}
               onChange={(e) => setDetails({ ...details, lastName: e.target.value })}
             />
+            <Helper show={!reqLast}>Last name is required.</Helper>
           </div>
 
           <div>
@@ -200,26 +265,28 @@ const DetailsStep = () => {
           <Label required>Age Range</Label>
           <div className="mt-3 flex flex-wrap gap-2">
             {AGE_OPTIONS.map((opt) => (
-              <Pill
-                key={opt}
-                selected={details.ageRange === opt}
-                onClick={() => setDetails({ ...details, ageRange: opt })}
-              >
+              <Pill key={opt} selected={isAgeSelected(opt)} onClick={() => toggleAge(opt)}>
                 {opt}
               </Pill>
             ))}
           </div>
+          <Helper show={!reqAge}>Select at least one age range.</Helper>
         </div>
 
         <div className="mt-6">
           <Label required>Demographics</Label>
           <div className="mt-3 flex flex-wrap gap-2">
             {DEMO_OPTIONS.map((opt) => (
-              <Pill key={opt} selected={details.demographics.includes(opt)} onClick={() => toggleDemo(opt)}>
+              <Pill
+                key={opt}
+                selected={Array.isArray(details.demographics) && details.demographics.includes(opt)}
+                onClick={() => toggleDemo(opt)}
+              >
                 {opt}
               </Pill>
             ))}
           </div>
+          <Helper show={!reqDemo}>Select at least one demographic.</Helper>
         </div>
 
         <div className="mt-6">
@@ -239,11 +306,16 @@ const DetailsStep = () => {
           <Label required>Distribution Channels</Label>
           <div className="mt-3 flex flex-wrap gap-2">
             {CHANNELS.map((c) => (
-              <Pill key={c} selected={details.distributionChannels.includes(c)} onClick={() => toggleChannel(c)}>
+              <Pill
+                key={c}
+                selected={Array.isArray(details.distributionChannels) && details.distributionChannels.includes(c)}
+                onClick={() => toggleChannel(c)}
+              >
                 {c}
               </Pill>
             ))}
           </div>
+          <Helper show={!reqChannels}>Select at least one distribution channel.</Helper>
         </div>
 
         <div className="mt-6">
@@ -256,7 +328,7 @@ const DetailsStep = () => {
         </div>
 
         <div className="mt-6">
-          <Label>Author Experience Level</Label>
+          <Label required>Author Experience Level</Label>
           <Select
             value={details.authorExperienceLevel}
             onChange={(e) => setDetails({ ...details, authorExperienceLevel: e.target.value })}
@@ -268,6 +340,7 @@ const DetailsStep = () => {
               </option>
             ))}
           </Select>
+          <Helper show={!reqExp}>Select an experience level.</Helper>
         </div>
       </Section>
 
