@@ -1,7 +1,8 @@
+// mm/src/pages/home.js
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 
-const Badge = ({ icon, text }) => (
+const Badge = ({ text }) => (
   <div className="flex items-center gap-2 text-slate-200/90 text-sm">
     <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-500/20 border border-emerald-400/50">
       <span className="text-xs">✔</span>
@@ -17,7 +18,7 @@ const Home = () => {
     <section
       className="relative min-h-[78vh] flex items-center"
       style={{
-        backgroundImage: "url('/hero-bg.jpg')",   // ⬅️ place the image in /public
+        backgroundImage: "url('/hero-bg.jpg')",
         backgroundSize: 'cover',
         backgroundPosition: 'center',
       }}
@@ -26,14 +27,11 @@ const Home = () => {
       <div className="absolute inset-0 bg-slate-900/60" />
 
       <div className="relative z-10 mx-auto max-w-6xl px-4 py-20">
-        {/* centered logo above headline */}
-        <div className="flex justify-center mb-6">
-          <div className="text-white/90 font-semibold tracking-wide">ManuscriptMagic.ai</div>
-        </div>
-
         <h1 className="text-4xl md:text-6xl lg:text-7xl font-extrabold leading-tight text-white text-center max-w-5xl mx-auto">
-          From Manuscript to Published in{' '}
-          <span className="text-blue-300">10 Minutes</span>
+          From Manuscript to Published{' '}
+          <span className="block">
+            in <span className="text-blue-300">10 Minutes</span>
+          </span>
           <span className="block">- Guaranteed!</span>
         </h1>
 
@@ -76,3 +74,4 @@ const Home = () => {
 };
 
 export default Home;
+

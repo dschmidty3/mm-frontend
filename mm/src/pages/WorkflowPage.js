@@ -8,9 +8,7 @@ import DesignStep from '../steps/designStep';
 import PreviewStep from '../steps/previewStage';
 import DetailsStep from '../steps/detailsStep';
 import CompleteOrderStep from '../steps/completeOrderStep';
-import PaymentSuccessStep from '../steps/paymentSuccessStep';
 import DownloadStep from '../steps/downloadStep';
-
 import { useWorkflow } from '../store/workflowContext';
 
 const WorkflowPage = () => {
@@ -34,15 +32,19 @@ const WorkflowPage = () => {
   const isReady = uploadPhase === 'ready';
   const isMeta = uploadPhase === 'metadata';
 
+  // ✅ require title + author + category + subcategory
   const metaComplete = useMemo(() => {
     if (!isMeta) return false;
+
     const t = (bookDetails?.title || '').trim();
+    const a = (bookDetails?.author || '').trim();
     const c = (bookDetails?.category || '').trim();
     const s = (bookDetails?.subcategory || '').trim();
-    return t.length > 0 && c.length > 0 && s.length > 0;
+
+    return t.length > 0 && a.length > 0 && c.length > 0 && s.length > 0;
   }, [isMeta, bookDetails]);
 
-  const hideNextUpload = isReady; // no Continue on Start AI Analysis screen
+  const hideNextUpload = isReady;
   const canProceedUpload = isMeta ? metaComplete : hasFiles;
 
   const handleUploadNext = () => {
@@ -96,12 +98,6 @@ const WorkflowPage = () => {
   const canProceedDesign = true;
 
   // ---- STEP 4: Details gating (required fields) ----
-  // Required:
-  // - First Name
-  // - Last Name
-  // - Age Range (>= 1)
-  // - Demographics (>= 1)
-  // - Distribution Channels (>= 1)
   const canProceedDetails = useMemo(() => {
     const fn = (details?.firstName || '').trim();
     const ln = (details?.lastName || '').trim();
@@ -112,12 +108,16 @@ const WorkflowPage = () => {
     return fn.length > 0 && ln.length > 0 && ages.length > 0 && demos.length > 0 && chans.length > 0;
   }, [details]);
 
-  // ---- Payment gating ----
-  const isPaid = order?.paymentStatus === 'paid';
+  // ---- STEP 5: Order gating ----
+  const canProceedOrder = useMemo(() => {
+    const pkg = (order?.packageId || '').trim();
+    const email = (order?.deliveryEmail || '').trim();
+    return pkg.length > 0 && email.length > 0;
+  }, [order]);
 
   return (
     <Routes>
-      {/* Upload */}
+      {/* Upload & Organize */}
       <Route
         path="start"
         element={
@@ -187,7 +187,7 @@ const WorkflowPage = () => {
         }
       />
 
-      {/* Order */}
+      {/* Complete Order */}
       <Route
         path="order"
         element={
@@ -195,29 +195,11 @@ const WorkflowPage = () => {
             title="Complete Your Order"
             description="Choose your package and pay securely"
             step={5}
-            // ✅ user should pay via Stripe button; don't allow Continue here
-            hideNext={true}
-            canProceed={false}
+            canProceed={canProceedOrder}
             onPrevious={() => nav('/workflow/details')}
+            onNext={() => nav('/workflow/download')}
           >
             <CompleteOrderStep />
-          </WorkflowContainer>
-        }
-      />
-
-      {/* Stripe Return Success */}
-      <Route
-        path="payment/success"
-        element={
-          <WorkflowContainer
-            title="Payment Confirmed"
-            description="Finalizing your order…"
-            step={5}
-            hideNext={true}
-            canProceed={false}
-            onPrevious={() => nav('/workflow/order')}
-          >
-            <PaymentSuccessStep />
           </WorkflowContainer>
         }
       />
@@ -230,8 +212,7 @@ const WorkflowPage = () => {
             title="Download"
             description="Download formatted files and upload packages"
             step={6}
-            hideNext={true}
-            canProceed={false}
+            canProceed={true}
             onPrevious={() => nav('/workflow/order')}
           >
             <DownloadStep />
@@ -239,11 +220,7 @@ const WorkflowPage = () => {
         }
       />
 
-      {/* Default /workflow → /workflow/start */}
       <Route index element={<Navigate to="start" replace />} />
-
-      {/* Optional: hard safety redirect */}
-      <Route path="*" element={<Navigate to="start" replace />} />
     </Routes>
   );
 };

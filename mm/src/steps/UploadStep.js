@@ -51,7 +51,7 @@ const UploadStep = () => {
   const {
     manuscriptFiles = [],
     addFile,
-    removeFile, 
+    removeFile,
     setUploadPhase,
     uploadPhase = 'select',
     bookDetails,
@@ -75,6 +75,8 @@ const UploadStep = () => {
 
   const handleFiles = async (files) => {
     if (!files || files.length === 0) return;
+
+    // Upload first file only (current behavior)
     const file = files[0];
 
     const id = uuidv4();
@@ -141,7 +143,6 @@ const UploadStep = () => {
       removeFile(id);
       return;
     }
-
     console.warn('removeFile is not defined in workflowContext');
   };
 
@@ -190,9 +191,7 @@ const UploadStep = () => {
     </li>
   );
 
-
   // PHASE 1: SELECT (upload dropzone)
-
   if (uploadPhase === 'select') {
     return (
       <div className="border-2 border-dashed border-slate-200 rounded-xl p-8 flex flex-col items-center bg-white">
@@ -238,9 +237,7 @@ const UploadStep = () => {
     );
   }
 
-
   // PHASE 2: READY (Start AI Analysis screen)
-
   if (uploadPhase === 'ready') {
     return (
       <div className="border border-slate-200 rounded-xl p-8 bg-white">
@@ -280,9 +277,7 @@ const UploadStep = () => {
     );
   }
 
-
   // PHASE 3: METADATA (Basic Info + Organize Files)
-
   return (
     <div className="space-y-8">
       {/* Basic Information */}
@@ -296,6 +291,22 @@ const UploadStep = () => {
               value={bookDetails?.title || ''}
               onChange={(e) => setBookDetails?.({ ...(bookDetails || {}), title: e.target.value })}
               placeholder="Enter your book title"
+              className="w-full border border-slate-200 rounded-md px-4 py-3 outline-none focus:ring-2 focus:ring-blue-200"
+            />
+          </div>
+
+          {/* ✅ NEW: Author */}
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-2">Book Author *</label>
+            <input
+              value={bookDetails?.author || ''}
+              onChange={(e) =>
+                setBookDetails?.({
+                  ...(bookDetails || {}),
+                  author: e.target.value,
+                })
+              }
+              placeholder="Enter the author name"
               className="w-full border border-slate-200 rounded-md px-4 py-3 outline-none focus:ring-2 focus:ring-blue-200"
             />
           </div>

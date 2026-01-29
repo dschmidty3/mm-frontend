@@ -1,5 +1,6 @@
 // mm/src/steps/detailsStep.js
-import React, { useEffect } from 'react';
+// mm/src/steps/detailsStep.js
+import React from 'react';
 import { useWorkflow } from '../store/workflowContext';
 
 const AGE_OPTIONS = [
@@ -45,15 +46,17 @@ const EXPERIENCE = [
 
 const ALL_AGES = 'All Ages';
 
+// ---------------- UI atoms ----------------
+
 const Pill = ({ selected, children, onClick }) => (
   <button
     type="button"
     onClick={onClick}
     className={[
-      'px-3 py-1 rounded-full border text-sm transition',
+      'px-3 py-1 rounded-full border text-sm',
       selected
         ? 'border-blue-600 text-blue-700 bg-blue-50'
-        : 'border-slate-200 text-slate-700 bg-white hover:border-slate-300',
+        : 'border-slate-200 text-slate-700 bg-white',
     ].join(' ')}
   >
     {children}
@@ -72,9 +75,6 @@ const Label = ({ children, required }) => (
     {children} {required ? <span className="text-red-500">*</span> : null}
   </label>
 );
-
-const Helper = ({ show, children }) =>
-  show ? <div className="mt-2 text-xs text-red-600">{children}</div> : null;
 
 const Input = (props) => (
   <input
@@ -97,17 +97,13 @@ const Textarea = (props) => (
   />
 );
 
+// ---------------- component ----------------
+
 const DetailsStep = () => {
   const { details, setDetails } = useWorkflow();
 
-  // ✅ Default Age Range to "All Ages" (prevents "required but empty" confusion)
-  useEffect(() => {
-    const current = Array.isArray(details?.ageRanges) ? details.ageRanges : [];
-    if (current.length === 0) {
-      setDetails({ ...details, ageRanges: [ALL_AGES] });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Ensure contributors is always an array
+  const contributors = Array.isArray(details?.contributors) ? details.contributors : [];
 
   const toggleFromArray = (key, value) => {
     const current = Array.isArray(details[key]) ? details[key] : [];
@@ -120,24 +116,16 @@ const DetailsStep = () => {
   const toggleAge = (age) => {
     const current = Array.isArray(details.ageRanges) ? details.ageRanges : [];
 
-    // Click "All Ages" => force only All Ages
     if (age === ALL_AGES) {
       setDetails({ ...details, ageRanges: [ALL_AGES] });
       return;
     }
 
-    // Click a specific age:
-    // If All Ages is selected, remove it first
     let next = current.filter((a) => a !== ALL_AGES);
 
     const exists = next.includes(age);
-    if (exists) {
-      next = next.filter((a) => a !== age);
-    } else {
-      next = [...next, age];
-    }
+    next = exists ? next.filter((a) => a !== age) : [...next, age];
 
-    // If nothing selected, fallback to All Ages
     if (next.length === 0) next = [ALL_AGES];
 
     setDetails({ ...details, ageRanges: next });
@@ -151,14 +139,29 @@ const DetailsStep = () => {
     return current.includes(age);
   };
 
-  // Required checks (used for inline helper messages)
-  const reqFirst = (details.firstName || '').trim().length > 0;
-  const reqLast = (details.lastName || '').trim().length > 0;
-  const reqAge = Array.isArray(details.ageRanges) && details.ageRanges.length > 0;
-  const reqDemo = Array.isArray(details.demographics) && details.demographics.length > 0;
-  const reqChannels =
-    Array.isArray(details.distributionChannels) && details.distributionChannels.length > 0;
-  const reqExp = (details.authorExperienceLevel || '').trim().length > 0;
+  // ✅ CONTRIBUTORS: add / update / remove
+  const addContributor = () => {
+    const next = [
+      ...contributors,
+      {
+        id: crypto?.randomUUID ? crypto.randomUUID() : String(Date.now()),
+        role: 'Contributor',
+        firstName: '',
+        lastName: '',
+      },
+    ];
+    setDetails({ ...details, contributors: next });
+  };
+
+  const updateContributor = (id, patch) => {
+    const next = contributors.map((c) => (c.id === id ? { ...c, ...patch } : c));
+    setDetails({ ...details, contributors: next });
+  };
+
+  const removeContributor = (id) => {
+    const next = contributors.filter((c) => c.id !== id);
+    setDetails({ ...details, contributors: next });
+  };
 
   return (
     <div className="space-y-6">
@@ -181,7 +184,6 @@ const DetailsStep = () => {
               value={details.firstName}
               onChange={(e) => setDetails({ ...details, firstName: e.target.value })}
             />
-            <Helper show={!reqFirst}>First name is required.</Helper>
           </div>
 
           <div>
@@ -200,7 +202,6 @@ const DetailsStep = () => {
               value={details.lastName}
               onChange={(e) => setDetails({ ...details, lastName: e.target.value })}
             />
-            <Helper show={!reqLast}>Last name is required.</Helper>
           </div>
 
           <div>
@@ -213,14 +214,79 @@ const DetailsStep = () => {
           </div>
         </div>
 
+        {/* Contributors header */}
         <div className="mt-6 flex items-center justify-between">
           <div>
             <Label>Contributors (Optional)</Label>
+            <div className="text-xs text-slate-500 mt-1">
+              Add co-authors, editors, illustrators, foreword writers, etc.
+            </div>
           </div>
-          <button type="button" className="px-4 py-2 border rounded-md text-sm">
+
+          <button
+            type="button"
+            onClick={addContributor}
+            className="px-4 py-2 border rounded-md text-sm hover:bg-slate-50"
+          >
             + Add Contributor
           </button>
         </div>
+
+        {/* ✅ Contributors list */}
+        {contributors.length > 0 ? (
+          <div className="mt-4 space-y-3">
+            {contributors.map((c) => (
+              <div key={c.id} className="border rounded-lg p-4 bg-slate-50">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                  <div className="md:col-span-1">
+                    <Label>Role</Label>
+                    <Select
+                      value={c.role || 'Contributor'}
+                      onChange={(e) => updateContributor(c.id, { role: e.target.value })}
+                    >
+                      <option>Contributor</option>
+                      <option>Co-Author</option>
+                      <option>Editor</option>
+                      <option>Illustrator</option>
+                      <option>Translator</option>
+                      <option>Foreword</option>
+                      <option>Cover Designer</option>
+                      <option>Other</option>
+                    </Select>
+                  </div>
+
+                  <div className="md:col-span-1">
+                    <Label>First Name</Label>
+                    <Input
+                      value={c.firstName || ''}
+                      onChange={(e) => updateContributor(c.id, { firstName: e.target.value })}
+                      placeholder="First"
+                    />
+                  </div>
+
+                  <div className="md:col-span-1">
+                    <Label>Last Name</Label>
+                    <Input
+                      value={c.lastName || ''}
+                      onChange={(e) => updateContributor(c.id, { lastName: e.target.value })}
+                      placeholder="Last"
+                    />
+                  </div>
+
+                  <div className="md:col-span-1 flex items-end justify-end">
+                    <button
+                      type="button"
+                      onClick={() => removeContributor(c.id)}
+                      className="px-3 py-2 text-sm border rounded-md bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-700"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </Section>
 
       {/* Book Information */}
@@ -270,7 +336,6 @@ const DetailsStep = () => {
               </Pill>
             ))}
           </div>
-          <Helper show={!reqAge}>Select at least one age range.</Helper>
         </div>
 
         <div className="mt-6">
@@ -286,7 +351,6 @@ const DetailsStep = () => {
               </Pill>
             ))}
           </div>
-          <Helper show={!reqDemo}>Select at least one demographic.</Helper>
         </div>
 
         <div className="mt-6">
@@ -315,7 +379,6 @@ const DetailsStep = () => {
               </Pill>
             ))}
           </div>
-          <Helper show={!reqChannels}>Select at least one distribution channel.</Helper>
         </div>
 
         <div className="mt-6">
@@ -328,7 +391,7 @@ const DetailsStep = () => {
         </div>
 
         <div className="mt-6">
-          <Label required>Author Experience Level</Label>
+          <Label>Author Experience Level</Label>
           <Select
             value={details.authorExperienceLevel}
             onChange={(e) => setDetails({ ...details, authorExperienceLevel: e.target.value })}
@@ -340,7 +403,6 @@ const DetailsStep = () => {
               </option>
             ))}
           </Select>
-          <Helper show={!reqExp}>Select an experience level.</Helper>
         </div>
       </Section>
 
@@ -381,4 +443,3 @@ const DetailsStep = () => {
 };
 
 export default DetailsStep;
-
