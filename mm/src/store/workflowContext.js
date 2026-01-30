@@ -3,63 +3,52 @@ import React, { createContext, useContext, useMemo, useState } from 'react';
 
 const WorkflowContext = createContext(null);
 
-export const WorkflowProvider = ({ children }) => {
-  // Upload phase controls what the Upload route renders:
-  // select   -> initial upload dropzone
-  // ready    -> after at least one file uploaded (shows "Start AI Analysis" button)
-  // metadata -> Basic Information + Organize Your Files
-  const [uploadPhase, setUploadPhase] = useState('select');
+export function WorkflowProvider({ children }) {
+  // --- Upload step state ---
+  const [manuscriptFiles, setManuscriptFiles] = useState([]);
+  const [uploadPhase, setUploadPhase] = useState('select'); // select | ready | metadata
 
-  // Book details collected in metadata (upload step)
+  // --- Book meta (used in upload metadata + preview title page) ---
   const [bookDetails, setBookDetails] = useState({
     title: '',
-    author: '',
+    author: '', // ✅ this is what previewStage.js reads (bookDetails.author)
     category: '',
     subcategory: '',
   });
 
-  // Manuscript files in upload step
-  const [manuscriptFiles, setManuscriptFiles] = useState([]);
-
-  // Design choices
+  // --- Design step state ---
   const [design, setDesign] = useState({
     analyzed: false,
-    stage: 'typography', // typography -> layout -> trim -> summary
-    typography: null,
-    layout: null,
-    trim: null,
+    stage: 'typography',
+    typography: '',
+    layout: '',
+    trim: '6x9',
   });
 
-  // Details step (multi-select capable)
+  // --- Details step state ---
   const [details, setDetails] = useState({
-    // Author Information
+    // author info in details step (separate from bookDetails.author)
     prefix: '',
     firstName: '',
     middleName: '',
     lastName: '',
     suffix: '',
+
     contributors: [],
 
-    // Book Information
-    subtitle: '',
-    description: '',
-    primaryLanguage: 'English',
-
-    // Multi-select areas
-    ageRanges: ['All Ages'], // default to All Ages
+    ageRanges: [],
     demographics: [],
     distributionChannels: [],
-
-    // Other fields
-    marketPositioning: '',
     publishingTimeline: '',
     authorExperienceLevel: '',
+
+    marketPositioning: '',
     seriesInformation: '',
     brandingPreferences: '',
     marketingObjectives: '',
   });
 
-  // ✅ Order / Payment tracking
+  // --- Order/payment state ---
   const [order, setOrder] = useState({
     packageId: 'standard',
     deliveryEmail: '',
@@ -67,15 +56,14 @@ export const WorkflowProvider = ({ children }) => {
     lastCheckoutSessionId: '',
   });
 
-  // ---- helpers ----
-
-  // Upsert (replace by id if exists; otherwise add)
-  const upsertFile = (fileMeta) => {
+  // ---------- Helpers ----------
+  const addFile = (fileObj) => {
+    if (!fileObj || !fileObj.id) return;
     setManuscriptFiles((prev) => {
-      const idx = prev.findIndex((f) => f.id === fileMeta.id);
-      if (idx === -1) return [...prev, fileMeta];
+      const idx = prev.findIndex((f) => f.id === fileObj.id);
+      if (idx === -1) return [...prev, fileObj];
       const next = [...prev];
-      next[idx] = { ...next[idx], ...fileMeta };
+      next[idx] = { ...next[idx], ...fileObj };
       return next;
     });
   };
@@ -86,35 +74,40 @@ export const WorkflowProvider = ({ children }) => {
 
   const value = useMemo(
     () => ({
+      // upload
+      manuscriptFiles,
+      setManuscriptFiles,
+      addFile,
+      removeFile,
       uploadPhase,
       setUploadPhase,
 
+      // book meta
       bookDetails,
       setBookDetails,
 
-      manuscriptFiles,
-      setManuscriptFiles,
-      addFile: upsertFile, // keep your existing API name
-      removeFile,
-
+      // design
       design,
       setDesign,
 
+      // details
       details,
       setDetails,
 
-      // ✅ Order / payment
+      // order/payment
       order,
       setOrder,
     }),
-    [uploadPhase, bookDetails, manuscriptFiles, design, details, order]
+    [manuscriptFiles, uploadPhase, bookDetails, design, details, order]
   );
 
   return <WorkflowContext.Provider value={value}>{children}</WorkflowContext.Provider>;
-};
+}
 
-export const useWorkflow = () => {
+export function useWorkflow() {
   const ctx = useContext(WorkflowContext);
-  if (!ctx) throw new Error('useWorkflow must be used inside WorkflowProvider');
+  if (!ctx) {
+    throw new Error('useWorkflow must be used inside <WorkflowProvider>');
+  }
   return ctx;
-};
+}

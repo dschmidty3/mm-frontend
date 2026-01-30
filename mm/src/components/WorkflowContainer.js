@@ -12,8 +12,8 @@ const STEPS = [
   { num: 2, label: 'Design', route: '/workflow/design' },
   { num: 3, label: 'Preview', route: '/workflow/preview' },
   { num: 4, label: 'Details', route: '/workflow/details' },
-  { num: 5, label: 'Order', route: '/workflow/order' },
-  { num: 6, label: 'Download', route: '/workflow/download' },
+  { num: 5, label: 'Order & Download', route: '/workflow/order' },
+
 ];
 
 const WorkflowContainer = ({

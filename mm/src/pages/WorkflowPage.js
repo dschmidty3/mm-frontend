@@ -8,7 +8,6 @@ import DesignStep from '../steps/designStep';
 import PreviewStep from '../steps/previewStage';
 import DetailsStep from '../steps/detailsStep';
 import CompleteOrderStep from '../steps/completeOrderStep';
-import DownloadStep from '../steps/downloadStep';
 import { useWorkflow } from '../store/workflowContext';
 
 const WorkflowPage = () => {
@@ -187,35 +186,19 @@ const WorkflowPage = () => {
         }
       />
 
-      {/* Complete Order */}
+      {/* ✅ FINAL STEP: Order + Download */}
       <Route
         path="order"
         element={
           <WorkflowContainer
-            title="Complete Your Order"
-            description="Choose your package and pay securely"
+            title="Order & Download"
+            description="Choose your package, pay securely, then download your files"
             step={5}
             canProceed={canProceedOrder}
             onPrevious={() => nav('/workflow/details')}
-            onNext={() => nav('/workflow/download')}
+            hideNext={true}   // ✅ final screen: no “Continue”
           >
             <CompleteOrderStep />
-          </WorkflowContainer>
-        }
-      />
-
-      {/* Download (post-payment) */}
-      <Route
-        path="download"
-        element={
-          <WorkflowContainer
-            title="Download"
-            description="Download formatted files and upload packages"
-            step={6}
-            canProceed={true}
-            onPrevious={() => nav('/workflow/order')}
-          >
-            <DownloadStep />
           </WorkflowContainer>
         }
       />
