@@ -10,6 +10,8 @@ import RegisterPage from './pages/register';
 import AccountPage from './pages/account';
 import { clearAuth, isSignedIn } from './utils/auth';
 import DocumentsDashboard from './pages/documentsDashboard';
+import ForgotPasswordPage from './pages/forgotPassword';
+import ResetPasswordPage from './pages/resetPassword';
 
 
 function AppShell() {
@@ -99,6 +101,8 @@ function AppShell() {
           <Route path="/workflow/*" element={<WorkflowPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/account" element={<AccountPage />} />
           <Route path="/documents" element={<DocumentsDashboard />} />
         </Routes>

@@ -61,10 +61,7 @@ export default function LoginPage() {
       }
 
       if (!resp.ok) {
-        const msg =
-          data?.message ||
-          data?.error ||
-          `Login failed (${resp.status}). Please try again.`;
+        const msg = data?.message || data?.error || `Login failed (${resp.status}). Please try again.`;
         setError(msg);
         return;
       }
@@ -84,12 +81,8 @@ export default function LoginPage() {
         return;
       }
 
-      // ✅ This is where the snippet goes
-      saveAuth({
-        userId,
-        accessToken,
-        refreshToken,
-      });
+      // ✅ Save auth for the rest of the app
+      saveAuth({ userId, accessToken, refreshToken });
 
       setServerMessage(data?.message || 'Login successful.');
       nav('/documents');
@@ -126,9 +119,17 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">
-              Password <span className="text-red-500">*</span>
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="block text-sm font-medium text-slate-700">
+                Password <span className="text-red-500">*</span>
+              </label>
+
+              {/* ✅ Forgot password link */}
+              <Link to="/forgot-password" className="text-sm text-blue-700 hover:underline">
+                Forgot password?
+              </Link>
+            </div>
+
             <input
               name="password"
               type="password"
@@ -169,4 +170,3 @@ export default function LoginPage() {
     </div>
   );
 }
-
