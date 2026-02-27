@@ -1,7 +1,8 @@
 // mm/src/steps/previewStage.js
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import mammoth from 'mammoth';
 import { useWorkflow } from '../store/workflowContext';
+import { loadWorkflowFiles } from '../utils/fileStore';
 
 const SAMPLE_TEXT = `In the quiet town of Millbrook, where autumn leaves danced through cobblestone streets and the scent of fresh bread wafted from corner bakeries, something remarkable was about to unfold.
 
@@ -11,7 +12,6 @@ Margaret closed her weathered journal, its pages filled with decades of dreams a
 
 const PAGE_CHAR_LIMIT = 1200; // rough chunk size per page
 
-// Extract plain text from different file types
 async function extractTextFromFile(file) {
   if (!file) return null;
 
@@ -37,7 +37,6 @@ async function extractTextFromFile(file) {
   }
 }
 
-// Turn one long text into an array of "pages"
 function buildPagesFromText(text, bookTitle, authorName) {
   const cleanText = (text || '').trim() || SAMPLE_TEXT;
 
@@ -50,44 +49,87 @@ function buildPagesFromText(text, bookTitle, authorName) {
   const author = authorName || 'Author Name';
 
   const pages = [];
+  // two title pages like you had
   pages.push({ type: 'title', title, author });
   pages.push({ type: 'title', title, author });
 
-  chunks.forEach((chunk) => {
-    pages.push({ type: 'body', text: chunk });
-  });
+  chunks.forEach((chunk) => pages.push({ type: 'body', text: chunk }));
 
   return pages;
 }
 
-const PreviewStep = () => {
+export default function PreviewStep() {
   const { manuscriptFiles, bookDetails, design } = useWorkflow();
-  const [pages, setPages] = useState([]);
-  const [spreadIndex, setSpreadIndex] = useState(0); // each spread is two pages
 
+  const [storedFiles, setStoredFiles] = useState([]);
+  const [filesLoading, setFilesLoading] = useState(true);
+  const [pages, setPages] = useState([]);
+  const [spreadIndex, setSpreadIndex] = useState(0);
+  const [error, setError] = useState('');
+
+  // Load real blobs from IndexedDB
   useEffect(() => {
-    const loadPreview = async () => {
+    let mounted = true;
+
+    (async () => {
+      setError('');
+      setFilesLoading(true);
+      try {
+        const files = await loadWorkflowFiles(); // [{id,name,tag,file,size,...}]
+        if (!mounted) return;
+        setStoredFiles(files || []);
+      } catch (e) {
+        console.error(e);
+        if (!mounted) return;
+        setStoredFiles([]);
+        setError('Could not load stored files for preview.');
+      } finally {
+        if (mounted) setFilesLoading(false);
+      }
+    })();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Build preview pages from the *first stored file* blob
+  useEffect(() => {
+    let mounted = true;
+
+    (async () => {
       const title = bookDetails?.title || '';
       const author = bookDetails?.author || '';
 
-      if (!manuscriptFiles || manuscriptFiles.length === 0) {
+      // If nothing stored yet, show sample pages
+      if (!storedFiles || storedFiles.length === 0) {
         const built = buildPagesFromText(null, title, author);
-        setPages(built);
-        setSpreadIndex(0);
+        if (mounted) {
+          setPages(built);
+          setSpreadIndex(0);
+        }
         return;
       }
 
-      const first = manuscriptFiles[0];
-      const file = first?.file;
+      // Prefer using the first file from the workflow order (manuscriptFiles meta),
+      // but fall back to storedFiles[0]
+      const preferredId = manuscriptFiles?.[0]?.id;
+      const preferred = preferredId ? storedFiles.find((f) => f.id === preferredId) : null;
+      const pick = preferred || storedFiles[0];
 
-      const extracted = await extractTextFromFile(file);
+      const extracted = await extractTextFromFile(pick?.file);
       const built = buildPagesFromText(extracted, title, author);
-      setPages(built);
-      setSpreadIndex(0);
-    };
 
-    loadPreview();
-  }, [manuscriptFiles, bookDetails]);
+      if (mounted) {
+        setPages(built);
+        setSpreadIndex(0);
+      }
+    })();
+
+    return () => {
+      mounted = false;
+    };
+  }, [storedFiles, manuscriptFiles, bookDetails]);
 
   const totalSpreads = Math.max(1, Math.ceil(pages.length / 2));
   const safeSpreadIndex = Math.min(spreadIndex, totalSpreads - 1);
@@ -121,9 +163,31 @@ const PreviewStep = () => {
     <div className="flex flex-col lg:flex-row gap-8">
       {/* Left: interactive book preview */}
       <div className="flex-1">
-        <div className="mb-4 text-slate-500 text-sm">Live Preview — {currentFormatLabel}</div>
+        <div className="mb-4 text-slate-500 text-sm">
+          Live Preview — {currentFormatLabel}
+          {filesLoading ? <span className="ml-2 text-slate-400">Loading files…</span> : null}
+        </div>
+
+        {error ? (
+          <div className="mb-4 border border-red-200 bg-red-50 rounded-xl p-4 text-sm text-red-700">
+            {error}
+          </div>
+        ) : null}
 
         <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6 flex flex-col items-center">
+          {/* Small helper: show what file is being previewed */}
+          <div className="w-full max-w-3xl mb-3 text-xs text-slate-500 flex items-center justify-between">
+            <div>
+              Preview source:{' '}
+              <span className="font-medium text-slate-700">
+                {storedFiles?.[0]?.name || 'Sample text'}
+              </span>
+            </div>
+            <div>
+              Stored files: <span className="font-medium text-slate-700">{storedFiles?.length || 0}</span>
+            </div>
+          </div>
+
           <div className="flex w-full max-w-3xl bg-white shadow-md rounded-xl overflow-hidden">
             {/* Left page */}
             <div className="flex-1 border-r border-slate-200 px-6 py-8">
@@ -225,7 +289,6 @@ const PreviewStep = () => {
       </div>
     </div>
   );
-};
+}
 
-export default PreviewStep;
 

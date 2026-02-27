@@ -1,19 +1,14 @@
 // mm/src/api/downloadDocuments.js
 import axios from 'axios';
 import { withAuthRetry } from './refresh';
+import { getAccessToken } from '../utils/auth';
 
 const API_BASE =
   process.env.REACT_APP_API_BASE_URL || 'https://manuscriptmagic.fowkes.xyz/services';
 
-const ACCESS_KEY = 'mm_accessToken';
-
-function getAccessToken() {
-  return localStorage.getItem(ACCESS_KEY) || '';
-}
-
 /**
  * downloadDocument.php
- * requires: accessToken, documentId
+ * requires: Authorization Bearer <token>
  * returns: document as blob
  */
 export const downloadDocument = async (documentId) => {
@@ -25,12 +20,13 @@ export const downloadDocument = async (documentId) => {
     return { data: blob, headers: { 'content-type': 'text/plain' } };
   }
 
-  const accessToken = getAccessToken();
-  const url = `${API_BASE}/downloadDocuments.php`;
+  const url = `${API_BASE}/downloadDocument.php`;
 
-  // Using POST because your endpoint requires documentId
-  return withAuthRetry(() =>
-    axios.post(
+  return withAuthRetry(async () => {
+    const accessToken = await getAccessToken();
+    if (!accessToken) throw new Error('Missing access token');
+
+    return axios.post(
       url,
       { documentId },
       {
@@ -40,8 +36,8 @@ export const downloadDocument = async (documentId) => {
           Authorization: `Bearer ${accessToken}`,
         },
       }
-    )
-  );
+    );
+  });
 };
 
 export const downloadAndSaveDocuments = async (documentId, filename = 'document') => {

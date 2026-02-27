@@ -2,6 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { saveAuth } from '../utils/auth';
+import { getPendingCheckout } from '../utils/pendingCheckout';
 
 const API_BASE =
   process.env.REACT_APP_API_BASE_URL || 'https://manuscriptmagic.fowkes.xyz/services';
@@ -71,11 +72,7 @@ export default function RegisterPage() {
       }
 
       if (!registerResp.ok) {
-        setError(
-          registerData?.message ||
-            registerData?.error ||
-            `Registration failed (${registerResp.status}).`
-        );
+        setError(registerData?.message || registerData?.error || `Registration failed (${registerResp.status}).`);
         return;
       }
 
@@ -87,22 +84,26 @@ export default function RegisterPage() {
 
       setServerMessage(registerData?.message || 'Account created. Signing you in…');
 
-      // 2) If backend returns tokens on register someday, support it.
+      // 2) If backend returns tokens on register, support it
       const regUserId = registerData?.userId || registerData?.UserId || '';
       const regAccessToken = registerData?.accessToken || registerData?.AccessToken || '';
       const regRefreshToken = registerData?.refreshToken || registerData?.RenewalToken || '';
 
       if (regAccessToken && regRefreshToken) {
-        saveAuth({
-          userId: regUserId,
-          accessToken: regAccessToken,
-          refreshToken: regRefreshToken,
-        });
+        saveAuth({ userId: regUserId, accessToken: regAccessToken, refreshToken: regRefreshToken, email });
+
+        // ✅ if user came from checkout flow, go back to order to resume
+        const pending = getPendingCheckout();
+        if (pending) {
+          nav('/workflow/order', { replace: true });
+          return;
+        }
+
         nav('/account', { replace: true });
         return;
       }
 
-      // 3) AUTO-LOGIN fallback (your current backend behavior)
+      // 3) AUTO LOGIN fallback
       const loginResp = await fetch(`${API_BASE}/login.php`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -117,20 +118,13 @@ export default function RegisterPage() {
       }
 
       if (!loginResp.ok) {
-        // Account was created, but login failed
-        setError(
-          loginData?.message ||
-            loginData?.error ||
-            `Account created, but auto sign-in failed (${loginResp.status}). Please sign in.`
-        );
+        setError(loginData?.message || loginData?.error || `Account created, but auto sign-in failed (${loginResp.status}). Please sign in.`);
         return;
       }
 
       const loginSuccess = loginData?.success ?? true;
       if (!loginSuccess) {
-        setError(
-          loginData?.message || loginData?.error || 'Account created, but auto sign-in failed.'
-        );
+        setError(loginData?.message || loginData?.error || 'Account created, but auto sign-in failed.');
         return;
       }
 
@@ -143,15 +137,19 @@ export default function RegisterPage() {
         return;
       }
 
-      saveAuth({ userId, accessToken, refreshToken });
+      saveAuth({ userId, accessToken, refreshToken, email });
 
-      // ✅ go to account page
+      // ✅ resume checkout if pending
+      const pending = getPendingCheckout();
+      if (pending) {
+        nav('/workflow/order', { replace: true });
+        return;
+      }
+
       nav('/account', { replace: true });
     } catch (err) {
       console.error(err);
-      setError(
-        'Network/CORS error. Your backend must allow requests from your app domain (Access-Control-Allow-Origin).'
-      );
+      setError('Network/CORS error. Your backend must allow requests from your app domain (Access-Control-Allow-Origin).');
     } finally {
       setLoading(false);
     }
@@ -166,83 +164,34 @@ export default function RegisterPage() {
         <form onSubmit={handleSubmit} className="mt-8 space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700">
-                First Name <span className="text-red-500">*</span>
-              </label>
-              <input
-                name="firstName"
-                value={form.firstName}
-                onChange={handleChange}
-                placeholder="First name"
-                className="mt-2 w-full border border-slate-200 rounded-md px-3 py-2 outline-none focus:ring-2 focus:ring-blue-200"
-                autoComplete="given-name"
-              />
+              <label className="block text-sm font-medium text-slate-700">First Name <span className="text-red-500">*</span></label>
+              <input name="firstName" value={form.firstName} onChange={handleChange} className="mt-2 w-full border border-slate-200 rounded-md px-3 py-2 outline-none focus:ring-2 focus:ring-blue-200" />
             </div>
-
             <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Last Name <span className="text-red-500">*</span>
-              </label>
-              <input
-                name="lastName"
-                value={form.lastName}
-                onChange={handleChange}
-                placeholder="Last name"
-                className="mt-2 w-full border border-slate-200 rounded-md px-3 py-2 outline-none focus:ring-2 focus:ring-blue-200"
-                autoComplete="family-name"
-              />
+              <label className="block text-sm font-medium text-slate-700">Last Name <span className="text-red-500">*</span></label>
+              <input name="lastName" value={form.lastName} onChange={handleChange} className="mt-2 w-full border border-slate-200 rounded-md px-3 py-2 outline-none focus:ring-2 focus:ring-blue-200" />
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">
-              Email <span className="text-red-500">*</span>
-            </label>
-            <input
-              name="email"
-              type="email"
-              value={form.email}
-              onChange={handleChange}
-              placeholder="you@email.com"
-              className="mt-2 w-full border border-slate-200 rounded-md px-3 py-2 outline-none focus:ring-2 focus:ring-blue-200"
-              autoComplete="email"
-            />
+            <label className="block text-sm font-medium text-slate-700">Email <span className="text-red-500">*</span></label>
+            <input name="email" type="email" value={form.email} onChange={handleChange} className="mt-2 w-full border border-slate-200 rounded-md px-3 py-2 outline-none focus:ring-2 focus:ring-blue-200" />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">
-              Password <span className="text-red-500">*</span>
-            </label>
-            <input
-              name="password"
-              type="password"
-              value={form.password}
-              onChange={handleChange}
-              placeholder="At least 8 characters"
-              className="mt-2 w-full border border-slate-200 rounded-md px-3 py-2 outline-none focus:ring-2 focus:ring-blue-200"
-              autoComplete="new-password"
-            />
+            <label className="block text-sm font-medium text-slate-700">Password <span className="text-red-500">*</span></label>
+            <input name="password" type="password" value={form.password} onChange={handleChange} className="mt-2 w-full border border-slate-200 rounded-md px-3 py-2 outline-none focus:ring-2 focus:ring-blue-200" />
           </div>
 
           {error ? <div className="text-sm text-red-600">{error}</div> : null}
           {serverMessage ? <div className="text-sm text-emerald-700">{serverMessage}</div> : null}
 
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className={[
-              'w-full py-3 rounded-md text-white font-semibold',
-              canSubmit ? 'bg-blue-600 hover:bg-blue-700' : 'bg-slate-300 cursor-not-allowed',
-            ].join(' ')}
-          >
+          <button type="submit" disabled={!canSubmit} className={['w-full py-3 rounded-md text-white font-semibold', canSubmit ? 'bg-blue-600 hover:bg-blue-700' : 'bg-slate-300 cursor-not-allowed'].join(' ')}>
             {loading ? 'Creating account…' : 'Register'}
           </button>
 
           <div className="text-sm text-slate-600 text-center">
-            Already have an account?{' '}
-            <Link to="/login" className="text-blue-700 hover:underline">
-              Sign in
-            </Link>
+            Already have an account? <Link to="/login" className="text-blue-700 hover:underline">Sign in</Link>
           </div>
         </form>
       </div>

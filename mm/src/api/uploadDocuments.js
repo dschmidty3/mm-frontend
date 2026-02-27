@@ -1,66 +1,80 @@
 // mm/src/api/uploadDocuments.js
 import axios from 'axios';
 import { withAuthRetry } from './refresh';
+import { getAccessToken } from '../utils/auth';
 
-const API_BASE =
-  process.env.REACT_APP_API_BASE_URL || 'https://manuscriptmagic.fowkes.xyz/services';
-
-const ACCESS_KEY = 'mm_accessToken';
-
-function getAccessToken() {
-  return localStorage.getItem(ACCESS_KEY) || '';
-}
+const DEFAULT_API_BASE = 'https://manuscriptmagic.fowkes.xyz/services';
+const API_BASE = process.env.REACT_APP_API_BASE_URL || DEFAULT_API_BASE;
 
 /**
- * uploadDocument.php
- * requires: accessToken, document
- * returns: success message, documentId, filePath
+ * Upload a single document file to the backend.
+ *
+ * Endpoint: uploadDocument.php
+ * Expects multipart/form-data:
+ *   - document: File (binary)
+ *
+ * Uses:
+ *   - Authorization: Bearer <accessToken>
  */
-export const uploadDocuments = async (file, onProgress) => {
-  // DEV MOCK if no env var set
-  if (!process.env.REACT_APP_API_BASE_URL) {
-    return new Promise((resolve) => {
-      const total = file?.size || 1024 * 300;
-      let loaded = 0;
-      const interval = setInterval(() => {
-        loaded += total / 12;
-        const pct = Math.min(100, Math.round((loaded / total) * 100));
-        onProgress && onProgress(pct);
-        if (pct >= 100) {
-          clearInterval(interval);
-          resolve({
-            data: {
-              success: true,
-              message: 'Mock uploadDocument success',
-              documentId: `mock_${Date.now()}`,
-              filePath: `/mock/docs/${encodeURIComponent(file?.name || 'document')}`,
-              filename: file?.name || 'document',
-            },
-          });
-        }
-      }, 120);
-    });
-  }
-
-  const accessToken = getAccessToken();
-  const url = `${API_BASE}/uploadDocuments.php`;
+export async function uploadDocuments(file, onProgress) {
+  const url = `${API_BASE}/uploadDocument.php`;
 
   const form = new FormData();
-  // backend expects "document" per your requirement
-  form.append('document', file);
+  form.append('document', file); // actual file binary under field name "document"
 
-  return withAuthRetry(() =>
-    axios.post(url, form, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'multipart/form-data',
-      },
-      onUploadProgress: (evt) => {
-        if (onProgress && evt.total) {
-          const pct = Math.round((evt.loaded * 100) / evt.total);
+  try {
+    const response = await withAuthRetry(async () => {
+      const accessToken = await getAccessToken();
+      if (!accessToken) throw new Error('Missing access token');
+
+      return axios.post(url, form, {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          // do NOT set Content-Type for FormData; axios/browser will set boundary
+        },
+        onUploadProgress: (evt) => {
+          if (!onProgress) return;
+
+          const total = evt.total || file?.size || 0;
+          if (!total) return;
+
+          const pct = Math.min(100, Math.round((evt.loaded * 100) / total));
           onProgress(pct);
-        }
-      },
-    })
-  );
-};
+        },
+      });
+    });
+
+    if (onProgress) onProgress(100);
+
+    console.log('uploadDocuments success:', {
+      status: response.status,
+      filename: file?.name,
+      size: file?.size,
+      data: response.data,
+    });
+
+    return {
+      success: true,
+      data: response.data,
+      status: response.status,
+    };
+  } catch (err) {
+    const status = err?.response?.status ?? null;
+    const backendError = err?.response?.data;
+    const message = err?.message || 'Upload failed';
+    const error = backendError ?? message;
+
+    console.error('uploadDocuments failure:', {
+      status,
+      error,
+      filename: file?.name,
+      size: file?.size,
+    });
+
+    return {
+      success: false,
+      error,
+      status,
+    };
+  }
+}

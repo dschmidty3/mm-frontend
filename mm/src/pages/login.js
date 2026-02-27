@@ -82,7 +82,7 @@ export default function LoginPage() {
       }
 
       // ✅ Save auth for the rest of the app
-      saveAuth({ userId, accessToken, refreshToken });
+      saveAuth({ userId, accessToken, refreshToken, email });
 
       setServerMessage(data?.message || 'Login successful.');
       nav('/documents');

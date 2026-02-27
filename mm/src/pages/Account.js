@@ -38,6 +38,7 @@ export default function AccountPage() {
     setLoading(true);
     try {
       const resp = await listDocuments();
+      console.log('🧩 Account UI got:', resp);
       const list = resp?.data?.documents || [];
       setDocs(list);
     } catch (e) {

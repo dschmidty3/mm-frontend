@@ -1,8 +1,8 @@
 // mm/src/steps/uploadStep.js
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { uploadFile } from '../api/upload';
 import { useWorkflow } from '../store/workflowContext';
+import { saveWorkflowFile, removeWorkflowFile, loadWorkflowFiles } from '../utils/fileStore';
 
 const TAG_OPTIONS = [
   'Main Manuscript',
@@ -45,11 +45,24 @@ const SUBCATEGORY_BY_CATEGORY = {
   Other: ['Other'],
 };
 
+const LS_FILES_KEY = 'mm_workflow_files_meta_v1';
+const LS_BOOK_KEY = 'mm_workflow_book_details_v1';
+const LS_UPLOAD_PHASE_KEY = 'mm_workflow_upload_phase_v1';
+
+function safeJsonParse(v, fallback) {
+  try {
+    return JSON.parse(v);
+  } catch {
+    return fallback;
+  }
+}
+
 const UploadStep = () => {
   const fileRef = useRef(null);
 
   const {
     manuscriptFiles = [],
+    setManuscriptFiles,
     addFile,
     removeFile,
     setUploadPhase,
@@ -58,8 +71,8 @@ const UploadStep = () => {
     setBookDetails,
   } = useWorkflow();
 
-  const [progress, setProgress] = useState(0);
-  const [isUploading, setIsUploading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState('');
 
   const hasFiles = manuscriptFiles.length > 0;
 
@@ -69,55 +82,130 @@ const UploadStep = () => {
     return SUBCATEGORY_BY_CATEGORY[key] || ['Other'];
   }, [category]);
 
-  const upsertFile = (fileObj) => {
-    addFile(fileObj);
-  };
+  // ---- On mount: hydrate workflow from localStorage + IndexedDB (fileStore) ----
+  useEffect(() => {
+    // hydrate bookDetails
+    const savedBook = safeJsonParse(localStorage.getItem(LS_BOOK_KEY), null);
+    if (savedBook && typeof savedBook === 'object') {
+      setBookDetails((prev) => ({ ...(prev || {}), ...savedBook }));
+    }
 
-  const handleFiles = async (files) => {
-    if (!files || files.length === 0) return;
+    // hydrate phase
+    const savedPhase = localStorage.getItem(LS_UPLOAD_PHASE_KEY);
+    if (savedPhase && ['select', 'ready', 'metadata'].includes(savedPhase)) {
+      setUploadPhase(savedPhase);
+    }
 
-    // Upload first file only (current behavior)
-    const file = files[0];
+    // hydrate file meta from LS first (fast)
+    const savedMeta = safeJsonParse(localStorage.getItem(LS_FILES_KEY), []);
+    if (Array.isArray(savedMeta) && savedMeta.length > 0) {
+      setManuscriptFiles(savedMeta);
+    }
 
-    const id = uuidv4();
-    const baseMeta = {
-      id,
-      name: file.name,
-      size: file.size,
-      status: 'uploading',
-      progress: 0,
-      file, // keep File object for later preview extraction
-      tag: 'Main Manuscript',
-    };
+    // hydrate from IndexedDB (real source of truth)
+    (async () => {
+      try {
+        const idbFiles = await loadWorkflowFiles();
+        if (Array.isArray(idbFiles) && idbFiles.length > 0) {
+          const hydrated = idbFiles.map((f) => ({
+            id: f.id,
+            name: f.name,
+            size: f.size,
+            status: 'ready',
+            progress: 100,
+            tag: f.tag || 'Main Manuscript',
+            file: null, // never keep File in memory/LS
+          }));
 
-    upsertFile(baseMeta);
+          setManuscriptFiles(hydrated);
+          localStorage.setItem(LS_FILES_KEY, JSON.stringify(hydrated));
 
-    setIsUploading(true);
-    setProgress(0);
+          // if user has files stored, ensure they aren't stuck on select
+          setUploadPhase((p) => (p === 'select' ? 'ready' : p));
+        }
+      } catch (e) {
+        // ignore
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // persist phase
+  useEffect(() => {
+    localStorage.setItem(LS_UPLOAD_PHASE_KEY, uploadPhase);
+  }, [uploadPhase]);
+
+  // persist book details
+  useEffect(() => {
+    localStorage.setItem(LS_BOOK_KEY, JSON.stringify(bookDetails || {}));
+  }, [bookDetails]);
+
+  // persist file metadata (no File object)
+  useEffect(() => {
+    const metaOnly = (manuscriptFiles || []).map((f) => ({
+      id: f.id,
+      name: f.name,
+      size: f.size,
+      status: f.status || 'ready',
+      progress: Number.isFinite(f.progress) ? f.progress : 100,
+      tag: f.tag || 'Main Manuscript',
+      file: null,
+    }));
+    localStorage.setItem(LS_FILES_KEY, JSON.stringify(metaOnly));
+  }, [manuscriptFiles]);
+
+  const upsertFile = (fileObj) => addFile(fileObj);
+
+  // ✅ MULTI-FILE SAVE:
+  // - user can select multiple at once
+  // - we save each File into IndexedDB via fileStore.saveWorkflowFile()
+  const handleFiles = async (fileList) => {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+
+    setError('');
+    setIsSaving(true);
 
     try {
-      const resp = await uploadFile(file, (pct) => {
-        const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
-        setProgress(safePct);
-        upsertFile({ id, progress: safePct, status: 'uploading' });
-      });
+      for (const file of files) {
+        const id = uuidv4();
+        const baseMeta = {
+          id,
+          name: file.name,
+          size: file.size,
+          status: 'saving',
+          progress: 0,
+          file: null,
+          tag: 'Main Manuscript',
+        };
 
-      upsertFile({
-        ...baseMeta,
-        status: 'done',
-        progress: 100,
-        serverResponse: resp?.data,
-      });
+        // show immediately
+        upsertFile(baseMeta);
 
-      setProgress(100);
+        // store real File blob to IndexedDB
+        await saveWorkflowFile({
+          id,
+          file,
+          name: file.name,
+          tag: baseMeta.tag,
+        });
 
-      // After first successful upload, move to READY screen (Start AI Analysis)
+        // mark ready
+        upsertFile({
+          id,
+          status: 'ready',
+          progress: 100,
+        });
+      }
+
+      // move to ready after at least one save
       setUploadPhase('ready');
-    } catch (err) {
-      console.error('Upload failed', err);
-      upsertFile({ ...baseMeta, status: 'error', progress: 0 });
+    } catch (e) {
+      console.error(e);
+      setError('Failed to store file(s) locally. Please try again.');
     } finally {
-      setIsUploading(false);
+      setIsSaving(false);
+      if (fileRef.current) fileRef.current.value = '';
     }
   };
 
@@ -134,16 +222,37 @@ const UploadStep = () => {
     setUploadPhase('metadata');
   };
 
-  const onTagChange = (id, newTag) => {
+  // ✅ If tag changes, persist tag to IDB as well (so Pay step can use it later)
+  const onTagChange = async (id, newTag) => {
     upsertFile({ id, tag: newTag });
+
+    // update in IDB too (load existing file to preserve blob)
+    try {
+      const all = await loadWorkflowFiles();
+      const found = all.find((x) => x.id === id);
+      if (found?.file) {
+        await saveWorkflowFile({
+          id,
+          file: found.file,
+          name: found.name,
+          tag: newTag,
+        });
+      }
+    } catch (e) {
+      // non-fatal
+    }
   };
 
-  const onDelete = (id) => {
-    if (typeof removeFile === 'function') {
-      removeFile(id);
-      return;
+  const onDelete = async (id) => {
+    try {
+      await removeWorkflowFile(id);
+    } catch (e) {
+      // ignore
     }
-    console.warn('removeFile is not defined in workflowContext');
+    removeFile(id);
+
+    const next = (manuscriptFiles || []).filter((f) => f.id !== id);
+    if (next.length === 0) setUploadPhase('select');
   };
 
   const renderFileRow = (f, showTagDropdown) => (
@@ -152,9 +261,7 @@ const UploadStep = () => {
       className="flex items-center justify-between border border-slate-200 bg-white rounded-lg px-4 py-3"
     >
       <div className="flex items-center gap-3 min-w-0">
-        <div className="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500">
-          📄
-        </div>
+        <div className="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-500">📄</div>
         <div className="min-w-0">
           <div className="font-medium text-slate-900 truncate">{f.name}</div>
           <div className="text-xs text-slate-500">
@@ -169,6 +276,7 @@ const UploadStep = () => {
             value={f.tag || 'Main Manuscript'}
             onChange={(e) => onTagChange(f.id, e.target.value)}
             className="border border-slate-200 rounded-md px-3 py-2 text-sm bg-white"
+            disabled={isSaving}
           >
             {TAG_OPTIONS.map((opt) => (
               <option key={opt} value={opt}>
@@ -184,6 +292,7 @@ const UploadStep = () => {
           className="text-slate-400 hover:text-red-500 transition"
           aria-label="Remove file"
           title="Remove"
+          disabled={isSaving}
         >
           🗑️
         </button>
@@ -191,7 +300,7 @@ const UploadStep = () => {
     </li>
   );
 
-  // PHASE 1: SELECT (upload dropzone)
+  // PHASE 1: SELECT
   if (uploadPhase === 'select') {
     return (
       <div className="border-2 border-dashed border-slate-200 rounded-xl p-8 flex flex-col items-center bg-white">
@@ -206,26 +315,28 @@ const UploadStep = () => {
           className="w-full py-12 flex items-center justify-center rounded-lg bg-gradient-to-br from-slate-50 to-white border border-slate-100"
         >
           <div className="text-center">
-            <input ref={fileRef} type="file" onChange={onChoose} className="hidden" />
+            <input
+              ref={fileRef}
+              type="file"
+              onChange={onChoose}
+              className="hidden"
+              multiple // ✅ multi-select
+            />
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
               className="px-6 py-3 bg-blue-600 text-white rounded-md shadow"
+              disabled={isSaving}
             >
-              Upload a file
+              {isSaving ? 'Saving…' : 'Upload file(s)'}
             </button>
             <div className="mt-4 text-sm text-slate-500">or drag and drop here</div>
           </div>
         </div>
 
-        <div className="mt-6 w-full">
-          {isUploading && (
-            <div className="w-full bg-slate-100 rounded overflow-hidden">
-              <div style={{ width: `${progress}%` }} className="h-2 bg-blue-600 transition-all" />
-              <div className="text-sm text-slate-600 mt-2">Uploading: {progress}%</div>
-            </div>
-          )}
+        {error ? <div className="mt-4 text-sm text-red-600">{error}</div> : null}
 
+        <div className="mt-6 w-full">
           {hasFiles && (
             <div className="mt-4 w-full">
               <h4 className="text-sm font-medium text-slate-700">Files</h4>
@@ -237,39 +348,47 @@ const UploadStep = () => {
     );
   }
 
-  // PHASE 2: READY (Start AI Analysis screen)
+  // PHASE 2: READY
   if (uploadPhase === 'ready') {
     return (
       <div className="border border-slate-200 rounded-xl p-8 bg-white">
         <div className="text-center mb-6">
           <h3 className="text-2xl font-semibold text-slate-900">Upload Your Manuscript</h3>
-          <p className="text-sm text-slate-500 mt-1">
-            Upload your book files for AI analysis and professional formatting.
-          </p>
+          <p className="text-sm text-slate-500 mt-1">Upload your book files for AI analysis and professional formatting.</p>
         </div>
 
         <div className="max-w-3xl mx-auto">
           <div className="border border-slate-200 rounded-xl p-4 bg-gradient-to-br from-slate-50 to-white">
             <ul className="space-y-3">{manuscriptFiles.map((f) => renderFileRow(f, false))}</ul>
 
+            {error ? <div className="mt-4 text-sm text-red-600">{error}</div> : null}
+
             <div className="mt-5 flex items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 className="px-4 py-2 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                disabled={isSaving}
               >
-                Add Another File
+                Add File(s)
               </button>
 
               <button
                 type="button"
                 onClick={onStartAnalysis}
                 className="px-6 py-3 bg-blue-600 text-white rounded-md shadow hover:bg-blue-700"
+                disabled={!hasFiles || isSaving}
               >
                 Start AI Analysis →
               </button>
 
-              <input ref={fileRef} type="file" onChange={onChoose} className="hidden" />
+              <input
+                ref={fileRef}
+                type="file"
+                onChange={onChoose}
+                className="hidden"
+                multiple // ✅ multi-select
+              />
             </div>
           </div>
         </div>
@@ -277,10 +396,9 @@ const UploadStep = () => {
     );
   }
 
-  // PHASE 3: METADATA (Basic Info + Organize Files)
+  // PHASE 3: METADATA
   return (
     <div className="space-y-8">
-      {/* Basic Information */}
       <div className="border border-slate-200 rounded-xl p-8 bg-white">
         <h3 className="text-2xl font-semibold text-slate-900">Basic Information</h3>
 
@@ -292,22 +410,18 @@ const UploadStep = () => {
               onChange={(e) => setBookDetails?.({ ...(bookDetails || {}), title: e.target.value })}
               placeholder="Enter your book title"
               className="w-full border border-slate-200 rounded-md px-4 py-3 outline-none focus:ring-2 focus:ring-blue-200"
+              disabled={isSaving}
             />
           </div>
 
-          {/* ✅ NEW: Author */}
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-2">Book Author *</label>
             <input
               value={bookDetails?.author || ''}
-              onChange={(e) =>
-                setBookDetails?.({
-                  ...(bookDetails || {}),
-                  author: e.target.value,
-                })
-              }
+              onChange={(e) => setBookDetails?.({ ...(bookDetails || {}), author: e.target.value })}
               placeholder="Enter the author name"
               className="w-full border border-slate-200 rounded-md px-4 py-3 outline-none focus:ring-2 focus:ring-blue-200"
+              disabled={isSaving}
             />
           </div>
 
@@ -320,10 +434,11 @@ const UploadStep = () => {
                   setBookDetails?.({
                     ...(bookDetails || {}),
                     category: e.target.value,
-                    subcategory: '', // reset on category change
+                    subcategory: '',
                   })
                 }
                 className="w-full border border-slate-200 rounded-md px-4 py-3 bg-white outline-none focus:ring-2 focus:ring-blue-200"
+                disabled={isSaving}
               >
                 <option value="">Select category</option>
                 {CATEGORY_OPTIONS.map((opt) => (
@@ -338,13 +453,9 @@ const UploadStep = () => {
               <label className="block text-sm font-medium text-slate-700 mb-2">Subcategory *</label>
               <select
                 value={bookDetails?.subcategory || ''}
-                onChange={(e) =>
-                  setBookDetails?.({
-                    ...(bookDetails || {}),
-                    subcategory: e.target.value,
-                  })
-                }
+                onChange={(e) => setBookDetails?.({ ...(bookDetails || {}), subcategory: e.target.value })}
                 className="w-full border border-slate-200 rounded-md px-4 py-3 bg-white outline-none focus:ring-2 focus:ring-blue-200"
+                disabled={isSaving}
               >
                 <option value="">Select subcategory</option>
                 {subOptions.map((opt) => (
@@ -355,10 +466,11 @@ const UploadStep = () => {
               </select>
             </div>
           </div>
+
+          {error ? <div className="text-sm text-red-600">{error}</div> : null}
         </div>
       </div>
 
-      {/* Organize Files */}
       <div className="border border-slate-200 rounded-xl p-8 bg-white">
         <h3 className="text-2xl font-semibold text-slate-900">Organize Your Files</h3>
         <p className="text-sm text-slate-500 mt-2">
@@ -369,19 +481,24 @@ const UploadStep = () => {
           <ul className="space-y-3">{manuscriptFiles.map((f) => renderFileRow(f, true))}</ul>
 
           <div className="mt-5">
-            <input ref={fileRef} type="file" onChange={onChoose} className="hidden" />
+            <input
+              ref={fileRef}
+              type="file"
+              onChange={onChoose}
+              className="hidden"
+              multiple // ✅ multi-select
+            />
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
               className="px-4 py-2 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              disabled={isSaving}
             >
-              + Add Another File
+              + Add File(s)
             </button>
           </div>
         </div>
       </div>
-
-      {/* Continue button is provided by WorkflowContainer on this phase */}
     </div>
   );
 };
