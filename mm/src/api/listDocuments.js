@@ -3,64 +3,89 @@ import axios from 'axios';
 import { withAuthRetry } from './refresh';
 import { getAccessToken } from '../utils/auth';
 
-const DEFAULT_API_BASE = 'https://manuscriptmagic.fowkes.xyz/services';
+const DEFAULT_API_BASE = 'https://manuscriptmagic.ai/services';
 const API_BASE = process.env.REACT_APP_API_BASE_URL || DEFAULT_API_BASE;
 
 /**
- * Normalize backend document object
- * Backend returns:
- *   - DocumentId
- *   - OrigionalFileName
- *   - FileSize
+ * Backend example:
+ * [
+ *   {
+ *     DocumentId: "abc",
+ *     OrigionalFileName: "MyBook.docx",
+ *     FileSize: 12345,
+ *     CreatedAt: "2026-02-27 ..."
+ *   }
+ * ]
  */
 function normalizeDocument(raw = {}) {
+  const documentId = raw.DocumentId || raw.documentId || raw.id || null;
+
+  const filename =
+    raw.OrigionalFileName || // (backend currently uses this misspelling)
+    raw.OriginalFileName ||  // just in case backend spelling changes later
+    raw.filename ||
+    raw.name ||
+    null;
+
+  const size = raw.FileSize ?? raw.size ?? null;
+
+  const uploadedAt =
+    raw.CreatedAt ||
+    raw.createdAt ||
+    raw.uploadedAt ||
+    null;
+
+  const filePath = raw.FilePath || raw.filePath || null;
+
   return {
-    documentId: raw.DocumentId || raw.documentId || null,
-    filename: raw.OrigionalFileName || raw.filename || null,
-    size: raw.FileSize ?? raw.size ?? null,
+    documentId,
+    filename,
+    size,
+    uploadedAt,
+    filePath,
+    raw, // keep raw for debugging (optional)
   };
 }
 
-/**
- * List all documents for the authenticated user
- *
- * Endpoint: listDocuments.php
- * Requires:
- *   - Authorization: Bearer <token>
- *   - accessToken (query param)  <-- your PHP expects this too
- */
 export async function listDocuments() {
   const url = `${API_BASE}/listDocuments.php`;
 
+  const token = await getAccessToken();
+  const tokenPrefix = token ? `${token.slice(0, 10)}...` : '';
+  console.log('listDocuments request:', { url, tokenPrefix });
+
+  if (!token) {
+    return {
+      success: false,
+      error: 'Missing access token',
+      status: null,
+    };
+  }
+
   try {
-    const response = await withAuthRetry(async () => {
-      const accessToken = await getAccessToken(); // ✅ MUST await
-      if (!accessToken) throw new Error('Missing access token');
-
-      console.log('📄 listDocuments request:', {
-        url,
-        tokenPrefix: `${accessToken.slice(0, 10)}...`,
-      });
-
-      return axios.get(url, {
+    const response = await withAuthRetry(() =>
+      axios.get(url, {
         headers: {
-          Authorization: `Bearer ${accessToken}`,
+          Authorization: `Bearer ${token}`,
           Accept: 'application/json',
         },
-        params: { accessToken }, // ✅ PHP expects it
-      });
-    });
+        // keep this if your PHP expects it (you said it does)
+        params: { accessToken: token },
+      })
+    );
 
-    // Some PHP endpoints return a JSON string; normalize that too
-    const rawData =
-      typeof response.data === 'string' ? safeJsonParse(response.data, []) : response.data;
+    const rawData = response.data;
+    const rawDocs = Array.isArray(rawData)
+      ? rawData
+      : Array.isArray(rawData?.documents)
+      ? rawData.documents
+      : [];
 
-    const rawDocs = Array.isArray(rawData) ? rawData : rawData?.documents || [];
-    const documents = (rawDocs || []).map(normalizeDocument);
+    const documents = rawDocs.map(normalizeDocument);
 
-    console.log('✅ listDocuments success:', {
+    console.log('listDocuments success:', {
       status: response.status,
-      rawType: typeof response.data,
+      rawType: typeof rawData,
       rawData,
       count: documents.length,
       documents,
@@ -73,26 +98,15 @@ export async function listDocuments() {
     };
   } catch (err) {
     const status = err?.response?.status ?? null;
-    const backendData = err?.response?.data ?? null;
+    const backendError = err?.response?.data ?? null;
+    const error = backendError || err?.message || 'Failed to list documents';
 
-    console.error('listDocuments failed:', {
-      status,
-      backendData,
-      message: err?.message,
-    });
+    console.error('listDocuments failed:', { status, error });
 
     return {
       success: false,
-      error: backendData || err?.message || 'Failed to list documents',
+      error,
       status,
     };
-  }
-}
-
-function safeJsonParse(v, fallback) {
-  try {
-    return JSON.parse(v);
-  } catch {
-    return fallback;
   }
 }

@@ -81,7 +81,7 @@ export default function LoginPage() {
         return;
       }
 
-      // ✅ Save auth for the rest of the app
+      // Save auth for the rest of the app
       saveAuth({ userId, accessToken, refreshToken, email });
 
       setServerMessage(data?.message || 'Login successful.');
@@ -124,7 +124,7 @@ export default function LoginPage() {
                 Password <span className="text-red-500">*</span>
               </label>
 
-              {/* ✅ Forgot password link */}
+              {/* Forgot password link */}
               <Link to="/forgot-password" className="text-sm text-blue-700 hover:underline">
                 Forgot password?
               </Link>

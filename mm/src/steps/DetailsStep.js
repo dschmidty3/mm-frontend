@@ -112,7 +112,7 @@ const DetailsStep = () => {
     setDetails({ ...details, [key]: next });
   };
 
-  // ✅ Special rules for ageRanges + "All Ages"
+  // Special rules for ageRanges + "All Ages"
   const toggleAge = (age) => {
     const current = Array.isArray(details.ageRanges) ? details.ageRanges : [];
 
@@ -139,7 +139,7 @@ const DetailsStep = () => {
     return current.includes(age);
   };
 
-  // ✅ CONTRIBUTORS: add / update / remove
+  // CONTRIBUTORS: add / update / remove
   const addContributor = () => {
     const next = [
       ...contributors,
@@ -232,7 +232,7 @@ const DetailsStep = () => {
           </button>
         </div>
 
-        {/* ✅ Contributors list */}
+        {/* Contributors list */}
         {contributors.length > 0 ? (
           <div className="mt-4 space-y-3">
             {contributors.map((c) => (

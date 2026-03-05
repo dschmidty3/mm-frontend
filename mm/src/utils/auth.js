@@ -5,15 +5,17 @@ const ACCESS_KEY = 'mm_accessToken';
 const REFRESH_KEY = 'mm_refreshToken';
 const USER_ID_KEY = 'mm_userId';
 const EMAIL_KEY = 'mm_email';
-const ACCESS_CREATED_KEY = 'mm_accessTokenCreatedAt';
 
+// New (optional) name storage
+const NAME_KEY = 'mm_name';
+
+const ACCESS_CREATED_KEY = 'mm_accessTokenCreatedAt';
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 
 /**
- * Global source-of-truth token getter:
- * - returns current access token if fresh
- * - refreshes if older than 15 minutes
- * - on refresh failure, clears auth and returns ''
+ * Returns a valid access token.
+ * - If older than 15 minutes, refreshes using refresh token.
+ * - If refresh fails, clears auth.
  */
 export async function getAccessToken() {
   const accessToken = localStorage.getItem(ACCESS_KEY) || '';
@@ -22,15 +24,25 @@ export async function getAccessToken() {
   const createdAtRaw = localStorage.getItem(ACCESS_CREATED_KEY);
   const createdAt = createdAtRaw ? Number(createdAtRaw) : 0;
 
-  const isStale = !createdAtRaw || (Date.now() - createdAt) > FIFTEEN_MINUTES;
+  const isStale = !createdAtRaw || Date.now() - createdAt > FIFTEEN_MINUTES;
   if (!isStale) return accessToken;
 
   try {
-    console.log('Access token older than 15 minutes — refreshing...');
-    const refreshed = await refreshTokens();
-    const newAccessToken = refreshed?.accessToken || refreshed?.AccessToken || '';
-    if (!newAccessToken) throw new Error('refreshTokens did not return accessToken');
-    return newAccessToken;
+    console.log('🔄 Access token older than 15 minutes — refreshing...');
+    const data = await refreshTokens(); // refreshTokens reads refresh token from LS
+    const newAccess = data?.accessToken || data?.AccessToken || '';
+    const newRefresh = data?.refreshToken || data?.RenewalToken || '';
+
+    if (newAccess) {
+      localStorage.setItem(ACCESS_KEY, String(newAccess));
+      localStorage.setItem(ACCESS_CREATED_KEY, Date.now().toString());
+    }
+    if (newRefresh) {
+      localStorage.setItem(REFRESH_KEY, String(newRefresh));
+    }
+
+    console.log('Token refreshed');
+    return newAccess || '';
   } catch (e) {
     console.error('Token refresh failed. Clearing auth.', e);
     clearAuth();
@@ -50,12 +62,37 @@ export function getUserEmail() {
   return localStorage.getItem(EMAIL_KEY) || '';
 }
 
+export function getUserName() {
+  return localStorage.getItem(NAME_KEY) || '';
+}
+
+/**
+ * Best display label for UI:
+ * - name if available
+ * - else email
+ * - else shortened userId
+ */
+export function getDisplayName() {
+  const name = (getUserName() || '').trim();
+  if (name) return name;
+
+  const email = (getUserEmail() || '').trim();
+  if (email) return email;
+
+  const uid = (getUserId() || '').trim();
+  if (!uid) return 'Account';
+  return uid.length > 10 ? `${uid.slice(0, 6)}…${uid.slice(-4)}` : uid;
+}
+
 export function isSignedIn() {
-  // NOTE: this is a cheap check; real calls should use getAccessToken() which can refresh
   return !!(localStorage.getItem(ACCESS_KEY) || '');
 }
 
-export function saveAuth({ userId, accessToken, refreshToken, email }) {
+/**
+ * Save auth tokens + user info.
+ * Note: name is optional; if you don’t have it yet, pass nothing.
+ */
+export function saveAuth({ userId, accessToken, refreshToken, email, name }) {
   if (userId != null) localStorage.setItem(USER_ID_KEY, String(userId));
 
   if (accessToken) {
@@ -66,6 +103,9 @@ export function saveAuth({ userId, accessToken, refreshToken, email }) {
   if (refreshToken) localStorage.setItem(REFRESH_KEY, String(refreshToken));
   if (email) localStorage.setItem(EMAIL_KEY, String(email));
 
+  // Optional (won’t break anything if not provided)
+  if (name) localStorage.setItem(NAME_KEY, String(name));
+
   window.dispatchEvent(new Event('mm_auth_changed'));
 }
 
@@ -74,6 +114,7 @@ export function clearAuth() {
   localStorage.removeItem(ACCESS_KEY);
   localStorage.removeItem(REFRESH_KEY);
   localStorage.removeItem(EMAIL_KEY);
+  localStorage.removeItem(NAME_KEY);
   localStorage.removeItem(ACCESS_CREATED_KEY);
 
   window.dispatchEvent(new Event('mm_auth_changed'));

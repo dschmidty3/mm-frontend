@@ -1,56 +1,69 @@
 // mm/src/api/downloadDocuments.js
-import axios from 'axios';
-import { withAuthRetry } from './refresh';
 import { getAccessToken } from '../utils/auth';
 
 const API_BASE =
-  process.env.REACT_APP_API_BASE_URL || 'https://manuscriptmagic.fowkes.xyz/services';
+  process.env.REACT_APP_API_BASE_URL || 'https://manuscriptmagic.ai/services';
 
 /**
- * downloadDocument.php
- * requires: Authorization Bearer <token>
- * returns: document as blob
+ * Downloads a document from the backend and saves it locally.
  */
-export const downloadDocument = async (documentId) => {
-  if (!documentId) throw new Error('documentId is required');
-
-  // DEV MOCK
-  if (!process.env.REACT_APP_API_BASE_URL) {
-    const blob = new Blob([`Mock file for ${documentId}`], { type: 'text/plain' });
-    return { data: blob, headers: { 'content-type': 'text/plain' } };
+export async function downloadAndSaveDocuments(
+  documentId,
+  fallbackFilename = 'downloaded_file'
+) {
+  if (!documentId) {
+    throw new Error('documentId is required');
   }
 
-  const url = `${API_BASE}/downloadDocument.php`;
+  const accessToken = await getAccessToken();
+  if (!accessToken) {
+    throw new Error('Missing access token');
+  }
 
-  return withAuthRetry(async () => {
-    const accessToken = await getAccessToken();
-    if (!accessToken) throw new Error('Missing access token');
+  // FIXED PARAM NAME
+  const url = `${API_BASE}/downloadDocument.php?documentId=${documentId}`;
 
-    return axios.post(
-      url,
-      { documentId },
-      {
-        responseType: 'blob',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-      }
-    );
+  console.log('download request:', {
+    url,
+    documentId,
   });
-};
 
-export const downloadAndSaveDocuments = async (documentId, filename = 'document') => {
-  const resp = await downloadDocument(documentId);
-  const blob = resp?.data;
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
 
-  const safeName = filename || `document_${documentId}`;
-  const url = window.URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = safeName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.URL.revokeObjectURL(url);
-};
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(errorText || `Download failed (HTTP ${response.status})`);
+    }
+
+    const disposition = response.headers.get('Content-Disposition');
+    let filename = fallbackFilename;
+
+    if (disposition && disposition.includes('filename=')) {
+      filename = disposition.split('filename=')[1].replace(/"/g, '');
+    }
+
+    const blob = await response.blob();
+
+    const downloadUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = downloadUrl;
+    a.download = filename;
+
+    document.body.appendChild(a);
+    a.click();
+
+    a.remove();
+    window.URL.revokeObjectURL(downloadUrl);
+
+    return { success: true };
+  } catch (err) {
+    console.error(' download failed:', err);
+    throw new Error(err.message || 'Network or server error');
+  }
+}

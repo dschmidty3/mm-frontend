@@ -11,7 +11,7 @@ export function WorkflowProvider({ children }) {
   // --- Book meta (used in upload metadata + preview title page) ---
   const [bookDetails, setBookDetails] = useState({
     title: '',
-    author: '', // ✅ this is what previewStage.js reads (bookDetails.author)
+    author: '', // this is what previewStage.js reads (bookDetails.author)
     category: '',
     subcategory: '',
   });

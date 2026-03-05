@@ -139,7 +139,7 @@ export default function RegisterPage() {
 
       saveAuth({ userId, accessToken, refreshToken, email });
 
-      // ✅ resume checkout if pending
+      // resume checkout if pending
       const pending = getPendingCheckout();
       if (pending) {
         nav('/workflow/order', { replace: true });

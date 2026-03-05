@@ -156,7 +156,7 @@ const UploadStep = () => {
 
   const upsertFile = (fileObj) => addFile(fileObj);
 
-  // ✅ MULTI-FILE SAVE:
+  // MULTI-FILE SAVE:
   // - user can select multiple at once
   // - we save each File into IndexedDB via fileStore.saveWorkflowFile()
   const handleFiles = async (fileList) => {
@@ -222,7 +222,7 @@ const UploadStep = () => {
     setUploadPhase('metadata');
   };
 
-  // ✅ If tag changes, persist tag to IDB as well (so Pay step can use it later)
+  // If tag changes, persist tag to IDB as well (so Pay step can use it later)
   const onTagChange = async (id, newTag) => {
     upsertFile({ id, tag: newTag });
 
@@ -320,7 +320,7 @@ const UploadStep = () => {
               type="file"
               onChange={onChoose}
               className="hidden"
-              multiple // ✅ multi-select
+              multiple // multi-select
             />
             <button
               type="button"
@@ -387,7 +387,7 @@ const UploadStep = () => {
                 type="file"
                 onChange={onChoose}
                 className="hidden"
-                multiple // ✅ multi-select
+                multiple // multi-select
               />
             </div>
           </div>
@@ -486,7 +486,7 @@ const UploadStep = () => {
               type="file"
               onChange={onChoose}
               className="hidden"
-              multiple // ✅ multi-select
+              multiple // multi-select
             />
             <button
               type="button"

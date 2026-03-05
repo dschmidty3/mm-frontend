@@ -17,7 +17,7 @@ export default function DocumentsDashboard() {
     try {
       const resp = await listDocuments();
 
-      // ✅ listDocuments returns { success, data: { documents }, status } (per your file)
+      // listDocuments returns { success, data: { documents }, status } (per your file)
       if (!resp?.success) {
         throw new Error(resp?.error || 'Failed to load documents');
       }
@@ -25,7 +25,7 @@ export default function DocumentsDashboard() {
       const docs = resp?.data?.documents || [];
       setDocuments(docs);
 
-      // ✅ clear any stale error on success
+      // clear any stale error on success
       setError('');
 
       console.log('DocumentsDashboard loaded docs:', { count: docs.length, docs });

@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 const API_BASE =
   process.env.REACT_APP_API_BASE_URL || 'https://manuscriptmagic.fowkes.xyz/services';
 
-// ✅ per your note: endpoint is "resetpassword" (no .php)
+// per your note: endpoint is "resetpassword" (no .php)
 const RESET_PASSWORD_ENDPOINT = `${API_BASE}/resetpassword`;
 
 function useQuery() {
@@ -74,7 +74,7 @@ export default function ResetPasswordPage() {
       const resp = await fetch(RESET_PASSWORD_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // ✅ send email + token + new password
+        // send email + token + new password
         body: JSON.stringify({
           email,
           token,

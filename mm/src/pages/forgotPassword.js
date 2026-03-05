@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 const API_BASE =
   process.env.REACT_APP_API_BASE_URL || 'https://manuscriptmagic.fowkes.xyz/services';
 
-// ✅ per your note: endpoint is "forgotpassword" (no .php)
+// per your note: endpoint is "forgotpassword" (no .php)
 const FORGOT_PASSWORD_ENDPOINT = `${API_BASE}/forgotpassword`;
 
 function isValidEmail(email) {
@@ -48,7 +48,7 @@ export default function ForgotPasswordPage() {
       return;
     }
 
-    // ✅ This is the link your backend should email the user
+    // This is the link your backend should email the user
     // It should include token + email in query params when generated server-side
     const resetUrlBase = `${origin}/reset-password`;
 
@@ -57,7 +57,7 @@ export default function ForgotPasswordPage() {
       const resp = await fetch(FORGOT_PASSWORD_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // ✅ send email + where the backend should link back to
+        // send email + where the backend should link back to
         body: JSON.stringify({
           email: cleanEmail,
           resetUrl: resetUrlBase,

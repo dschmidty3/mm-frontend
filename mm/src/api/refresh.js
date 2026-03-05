@@ -2,7 +2,7 @@
 import axios from 'axios';
 
 const API_BASE =
-  process.env.REACT_APP_API_BASE_URL || 'https://manuscriptmagic.fowkes.xyz/services';
+  process.env.REACT_APP_API_BASE_URL || 'https://manuscriptmagic.ai/services';
 
 const ACCESS_KEY = 'mm_accessToken';
 const REFRESH_KEY = 'mm_refreshToken';
@@ -33,7 +33,7 @@ export async function refreshTokens(refreshToken) {
     throw new Error('Refresh failed: backend did not return new tokens.');
   }
 
-  // ✅ Always update createdAt when we write a new access token
+  // Always update createdAt when we write a new access token
   localStorage.setItem(ACCESS_KEY, String(nextAccess));
   localStorage.setItem(REFRESH_KEY, String(nextRefresh));
   localStorage.setItem(ACCESS_CREATED_KEY, Date.now().toString());

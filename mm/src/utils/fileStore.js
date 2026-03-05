@@ -1,7 +1,7 @@
 // mm/src/utils/fileStore.js
 // Stores File blobs in IndexedDB so we can recover after navigating to Register/Login.
 //
-// ✅ IMPORTANT FIX:
+// IMPORTANT FIX:
 // Your previous error:
 // "Failed to execute 'transaction' on 'IDBDatabase': One of the specified object stores was not found."
 //
@@ -54,7 +54,7 @@ export async function saveWorkflowFile(record) {
     tag: record.tag || 'Main Manuscript',
     type: record.file?.type || '',
     size: record.file?.size || 0,
-    file: record.file, // ✅ File object stored in IndexedDB
+    file: record.file, // File object stored in IndexedDB
     savedAt: Date.now(),
   });
 

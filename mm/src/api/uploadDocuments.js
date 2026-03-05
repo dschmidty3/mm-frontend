@@ -3,7 +3,7 @@ import axios from 'axios';
 import { withAuthRetry } from './refresh';
 import { getAccessToken } from '../utils/auth';
 
-const DEFAULT_API_BASE = 'https://manuscriptmagic.fowkes.xyz/services';
+const DEFAULT_API_BASE = 'https://manuscriptmagic.ai/services';
 const API_BASE = process.env.REACT_APP_API_BASE_URL || DEFAULT_API_BASE;
 
 /**

@@ -1,6 +1,7 @@
 // mm/src/pages/account.js
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+
 import { clearAuth, getUserId, isSignedIn } from '../utils/auth';
 import { listDocuments } from '../api/listDocuments';
 import { uploadDocuments } from '../api/uploadDocuments';
@@ -23,41 +24,47 @@ export default function AccountPage() {
   const nav = useNavigate();
   const fileRef = useRef(null);
 
+  const userId = useMemo(() => getUserId(), []);
+
   const [docs, setDocs] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [uploading, setUploading] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
 
+  const [downloadingId, setDownloadingId] = useState('');
   const [error, setError] = useState('');
 
-  const userId = useMemo(() => getUserId(), []);
-
-  const refreshDocs = async () => {
+  const refreshDocs = useCallback(async () => {
     setError('');
     setLoading(true);
+
     try {
       const resp = await listDocuments();
-      console.log('🧩 Account UI got:', resp);
-      const list = resp?.data?.documents || [];
-      setDocs(list);
+
+      // listDocuments() returns:
+      // { success: true, data: { documents: [] }, status }
+      if (!resp?.success) {
+        throw new Error(resp?.error || 'Failed to load documents.');
+      }
+
+      setDocs(resp?.data?.documents || []);
     } catch (e) {
-      console.error(e);
-      setError('Failed to load documents. Please try again.');
+      console.error('Account refreshDocs failed:', e);
+      setError(e?.message || 'Failed to load documents. Please try again.');
+      setDocs([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    // Guard
     if (!isSignedIn()) {
       nav('/login', { replace: true });
       return;
     }
     refreshDocs();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [nav, refreshDocs]);
 
   const onLogout = () => {
     clearAuth();
@@ -73,15 +80,52 @@ export default function AccountPage() {
     setUploadPct(0);
 
     try {
-      await uploadDocuments(file, (pct) => setUploadPct(pct));
+      const resp = await uploadDocuments(file, (pct) => setUploadPct(pct));
+
+      // uploadDocuments in your refactor returns { success, data, status }
+      if (resp?.success === false) {
+        throw new Error(resp?.error || 'Upload failed.');
+      }
+
       await refreshDocs();
     } catch (err) {
-      console.error(err);
-      setError('Upload failed. Please try again.');
+      console.error('Upload failed:', err);
+      setError(err?.message || 'Upload failed. Please try again.');
     } finally {
       setUploading(false);
       setUploadPct(0);
       if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const onDownload = async (doc) => {
+    const id = doc?.documentId;
+    if (!id) return;
+
+    setError('');
+    setDownloadingId(id);
+
+    try {
+      // IMPORTANT: use backend original filename
+      await downloadAndSaveDocuments(id, doc?.filename);
+    } catch (e) {
+      console.error('Download failed:', e);
+
+      // Axios sometimes hides useful text in response
+      const status = e?.response?.status;
+      const backendMsg = e?.response?.data;
+      const msg =
+        status
+          ? `Download failed (HTTP ${status}).`
+          : e?.message || 'Download failed.';
+
+      setError(msg);
+
+      if (backendMsg) {
+        console.log('Download backend response data:', backendMsg);
+      }
+    } finally {
+      setDownloadingId('');
     }
   };
 
@@ -91,10 +135,14 @@ export default function AccountPage() {
         {/* Header */}
         <div className="flex items-start justify-between gap-6">
           <div>
-            <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">Account</h1>
+            <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight">
+              Account
+            </h1>
             <p className="mt-2 text-slate-500">
               Manage your documents and downloads.
-              {userId ? <span className="ml-2 text-slate-400">User ID: {userId}</span> : null}
+              {userId ? (
+                <span className="ml-2 text-slate-400">User ID: {userId}</span>
+              ) : null}
             </p>
           </div>
 
@@ -117,11 +165,20 @@ export default function AccountPage() {
           </div>
         </div>
 
+        {/* Global error */}
+        {error ? (
+          <div className="mt-6 border border-red-200 bg-red-50 rounded-xl p-4 text-sm text-red-700">
+            {error}
+          </div>
+        ) : null}
+
         {/* Upload card */}
         <div className="mt-8 bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
           <div className="flex items-start justify-between gap-6">
             <div>
-              <h2 className="text-2xl font-semibold text-slate-900">Upload a Document</h2>
+              <h2 className="text-2xl font-semibold text-slate-900">
+                Upload a Document
+              </h2>
               <p className="mt-1 text-sm text-slate-500">
                 Upload manuscripts, covers, or supporting files.
               </p>
@@ -140,7 +197,9 @@ export default function AccountPage() {
                 disabled={uploading}
                 className={[
                   'px-5 py-2 rounded-md text-white font-medium',
-                  uploading ? 'bg-slate-300 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700',
+                  uploading
+                    ? 'bg-slate-300 cursor-not-allowed'
+                    : 'bg-blue-600 hover:bg-blue-700',
                 ].join(' ')}
               >
                 {uploading ? 'Uploading…' : 'Upload'}
@@ -156,18 +215,20 @@ export default function AccountPage() {
                   className="h-2 bg-blue-600 transition-all"
                 />
               </div>
-              <div className="mt-2 text-sm text-slate-600">Uploading: {uploadPct}%</div>
+              <div className="mt-2 text-sm text-slate-600">
+                Uploading: {uploadPct}%
+              </div>
             </div>
           ) : null}
-
-          {error ? <div className="mt-4 text-sm text-red-600">{error}</div> : null}
         </div>
 
         {/* Documents */}
         <div className="mt-8 bg-white border border-slate-200 rounded-2xl shadow-sm p-6">
           <div className="flex items-center justify-between gap-6">
             <div>
-              <h2 className="text-2xl font-semibold text-slate-900">Your Documents</h2>
+              <h2 className="text-2xl font-semibold text-slate-900">
+                Your Documents
+              </h2>
               <p className="mt-1 text-sm text-slate-500">
                 View all documents associated with your account.
               </p>
@@ -176,9 +237,13 @@ export default function AccountPage() {
             <button
               type="button"
               onClick={refreshDocs}
-              className="px-4 py-2 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              disabled={loading}
+              className={[
+                'px-4 py-2 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
+                loading ? 'opacity-60 cursor-not-allowed' : '',
+              ].join(' ')}
             >
-              Refresh
+              {loading ? 'Loading…' : 'Refresh'}
             </button>
           </div>
 
@@ -191,34 +256,32 @@ export default function AccountPage() {
               <div className="divide-y divide-slate-100">
                 {docs.map((d) => (
                   <div
-                    key={d.documentId || d.id || d.filePath}
+                    key={d.documentId || d.filename}
                     className="py-4 flex items-center justify-between gap-6"
                   >
                     <div className="min-w-0">
                       <div className="font-medium text-slate-900 truncate">
-                        {d.filename || d.name || `Document ${d.documentId}`}
+                        {d.filename || `Document ${d.documentId}`}
                       </div>
                       <div className="mt-1 text-xs text-slate-500">
                         <span className="mr-3">ID: {d.documentId || '—'}</span>
                         <span className="mr-3">Size: {formatBytes(d.size)}</span>
-                        {d.uploadedAt ? (
-                          <span>Uploaded: {new Date(d.uploadedAt).toLocaleString()}</span>
-                        ) : null}
                       </div>
                     </div>
 
                     <div className="shrink-0 flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() =>
-                          downloadAndSaveDocuments(
-                            d.documentId,
-                            d.filename || d.name || `document_${d.documentId}`
-                          )
-                        }
-                        className="px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700"
+                        onClick={() => onDownload(d)}
+                        disabled={downloadingId === d.documentId}
+                        className={[
+                          'px-4 py-2 rounded-md text-white',
+                          downloadingId === d.documentId
+                            ? 'bg-slate-300 cursor-not-allowed'
+                            : 'bg-blue-600 hover:bg-blue-700',
+                        ].join(' ')}
                       >
-                        Download
+                        {downloadingId === d.documentId ? 'Downloading…' : 'Download'}
                       </button>
                     </div>
                   </div>

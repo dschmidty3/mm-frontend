@@ -31,7 +31,7 @@ const WorkflowPage = () => {
   const isReady = uploadPhase === 'ready';
   const isMeta = uploadPhase === 'metadata';
 
-  // ✅ require title + author + category + subcategory
+  // require title + author + category + subcategory
   const metaComplete = useMemo(() => {
     if (!isMeta) return false;
 
@@ -186,7 +186,7 @@ const WorkflowPage = () => {
         }
       />
 
-      {/* ✅ FINAL STEP: Order + Download */}
+      {/* FINAL STEP: Order + Download */}
       <Route
         path="order"
         element={
@@ -196,7 +196,7 @@ const WorkflowPage = () => {
             step={5}
             canProceed={canProceedOrder}
             onPrevious={() => nav('/workflow/details')}
-            hideNext={true}   // ✅ final screen: no “Continue”
+            hideNext={true}   // final screen: no “Continue”
           >
             <CompleteOrderStep />
           </WorkflowContainer>

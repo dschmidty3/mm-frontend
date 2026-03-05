@@ -31,7 +31,7 @@ const WorkflowContainer = ({
   const navigate = useNavigate();
   const location = useLocation();
 
-  // ✅ hooks must be called at top level
+  // hooks must be called at top level
   const { bookDetails, manuscriptFiles, design, details } = useWorkflow();
 
   const [showSavePrompt, setShowSavePrompt] = useState(false);
