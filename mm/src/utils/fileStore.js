@@ -1,15 +1,6 @@
 // mm/src/utils/fileStore.js
 // Stores File blobs in IndexedDB so we can recover after navigating to Register/Login.
-//
-// IMPORTANT FIX:
-// Your previous error:
-// "Failed to execute 'transaction' on 'IDBDatabase': One of the specified object stores was not found."
-//
-// happens when UploadStep saves into one object store (ex: "files")
-// but Pay step reads from a different object store (ex: "workflow_files").
-//
-// This file is the single source of truth for saving/loading File objects.
-// UploadStep MUST call saveWorkflowFile() and removeWorkflowFile() from here.
+
 
 const DB_NAME = 'mm_workflow_db';
 const DB_VERSION = 2; // bump version so onupgradeneeded runs if DB already exists

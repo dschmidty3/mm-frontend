@@ -3,16 +3,6 @@ import axios from 'axios';
 
 const API_BASE = process.env.REACT_APP_API_BASE_URL || '';
 
-/**
- * Create a checkout session.
- * - If REACT_APP_API_BASE_URL is set, POST to `${API_BASE}/checkout`
- * - Otherwise, mock the request locally so the UI can be developed without a backend
- *
- * Expected backend response (recommended):
- *   { checkoutUrl: "https://checkout.stripe.com/..." }
- * OR
- *   { sessionId: "cs_test_..." }  (if you redirect client-side using Stripe.js)
- */
 export const createCheckoutSession = (payload) => {
   // DEV MOCK: no backend configured
   if (!API_BASE) {

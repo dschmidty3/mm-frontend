@@ -17,7 +17,7 @@ export default function DocumentsDashboard() {
     try {
       const resp = await listDocuments();
 
-      // listDocuments returns { success, data: { documents }, status } (per your file)
+      // listDocuments returns { success, data: { documents }, status } 
       if (!resp?.success) {
         throw new Error(resp?.error || 'Failed to load documents');
       }

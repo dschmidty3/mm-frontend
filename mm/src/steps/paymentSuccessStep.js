@@ -44,7 +44,7 @@ export default function PaymentSuccessStep() {
         }
 
         // REAL VERIFY (recommended)
-        // Your backend should verify against Stripe (or DB) and return:
+        // backend should verify against Stripe (or DB) and return:
         // { paid: true } or { status: "paid" }
         const verifyUrl = `${API_BASE}/checkout/verify`;
         const resp = await axios.post(

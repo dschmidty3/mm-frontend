@@ -82,7 +82,7 @@ export default function AccountPage() {
     try {
       const resp = await uploadDocuments(file, (pct) => setUploadPct(pct));
 
-      // uploadDocuments in your refactor returns { success, data, status }
+      // uploadDocuments in refactor returns { success, data, status }
       if (resp?.success === false) {
         throw new Error(resp?.error || 'Upload failed.');
       }

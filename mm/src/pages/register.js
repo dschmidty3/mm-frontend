@@ -92,7 +92,7 @@ export default function RegisterPage() {
       if (regAccessToken && regRefreshToken) {
         saveAuth({ userId: regUserId, accessToken: regAccessToken, refreshToken: regRefreshToken, email });
 
-        // ✅ if user came from checkout flow, go back to order to resume
+        // if user came from checkout flow, go back to order to resume
         const pending = getPendingCheckout();
         if (pending) {
           nav('/workflow/order', { replace: true });
