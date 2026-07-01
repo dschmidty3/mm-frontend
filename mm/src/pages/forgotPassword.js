@@ -1,4 +1,6 @@
 // mm/src/pages/forgotPassword.js
+// Forgot-password page at /forgot-password — sends a reset-link request to the backend.
+// Linked from LoginPage; on success shows a confirmation screen.
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -18,6 +20,8 @@ function getOriginSafe() {
   return window.location.origin || '';
 }
 
+// Renders a single email field; on submit calls the forgotpassword endpoint with the email + resetUrl.
+// The backend is expected to email the user a link to /reset-password?token=...&email=...
 export default function ForgotPasswordPage() {
   const nav = useNavigate();
 
@@ -27,10 +31,12 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
+  // Submit button is disabled while a request is in flight or the email is invalid
   const canSubmit = useMemo(() => {
     return isValidEmail(email) && !submitting;
   }, [email, submitting]);
 
+  // POST to forgotpassword endpoint with email + the site's reset-password URL for the backend to embed in the email
   const onSubmit = async (e) => {
     e.preventDefault();
     setError('');

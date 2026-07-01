@@ -1,7 +1,10 @@
 // mm/src/pages/home.js
+// Landing page hero section rendered at / in App.js.
+// Full-width background image with headline, value-prop badges, and CTA buttons.
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 
+// Small inline badge component: renders a checkmark icon next to a trust-signal phrase
 const Badge = ({ text }) => (
   <div className="flex items-center gap-2 text-slate-200/90 text-sm">
     <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-500/20 border border-emerald-400/50">
@@ -11,6 +14,7 @@ const Badge = ({ text }) => (
   </div>
 );
 
+// Renders the full-page hero section with two CTAs both routing to /workflow/start
 const Home = () => {
   const nav = useNavigate();
 

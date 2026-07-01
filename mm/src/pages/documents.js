@@ -1,4 +1,6 @@
 // mm/src/pages/documents.js
+// Legacy documents page — predates AccountPage and DocumentsDashboard.
+// Provides upload and list functionality at /documents for users with a valid access token.
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -10,6 +12,8 @@ const ACCESS_KEY = 'mm_accessToken';
 const REFRESH_KEY = 'mm_refreshToken';
 const USERID_KEY = 'mm_userId';
 
+// Renders an upload card and a refreshable document list for the signed-in user.
+// Redirects to /login if no access token is found in localStorage.
 export default function DocumentsPage() {
   const nav = useNavigate();
   const fileRef = useRef(null);
@@ -22,6 +26,7 @@ export default function DocumentsPage() {
 
   const [error, setError] = useState('');
 
+  // Clear all stored auth tokens from localStorage and send user back to login
   const signOut = () => {
     localStorage.removeItem(ACCESS_KEY);
     localStorage.removeItem(REFRESH_KEY);
@@ -29,6 +34,7 @@ export default function DocumentsPage() {
     nav('/login');
   };
 
+  // Fetch the user's documents list; signs out and redirects on 401
   const loadDocs = async () => {
     setError('');
     setLoadingDocs(true);
@@ -49,6 +55,7 @@ export default function DocumentsPage() {
     }
   };
 
+  // On mount: guard with access token check before fetching documents
   useEffect(() => {
     const hasAccess = !!localStorage.getItem(ACCESS_KEY);
     if (!hasAccess) {
@@ -61,6 +68,7 @@ export default function DocumentsPage() {
 
   const onPickFile = () => fileRef.current?.click();
 
+  // Upload a single selected file and refresh the document list on success
   const onUpload = async (file) => {
     if (!file) return;
     setError('');

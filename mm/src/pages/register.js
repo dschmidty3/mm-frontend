@@ -1,4 +1,6 @@
 // mm/src/pages/register.js
+// Registration page at /register — creates an account and auto-logs in the new user.
+// After login, checks for a pending checkout and resumes it if present; otherwise goes to /account.
 import React, { useMemo, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { saveAuth } from '../utils/auth';
@@ -12,6 +14,7 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 }
 
+// Full-page registration form; on success immediately auto-logs in the user via login.php fallback.
 export default function RegisterPage() {
   const nav = useNavigate();
 
@@ -26,6 +29,7 @@ export default function RegisterPage() {
   const [error, setError] = useState('');
   const [serverMessage, setServerMessage] = useState('');
 
+  // Require a valid email, password ≥8 chars, and non-empty first+last name before enabling submit
   const canSubmit = useMemo(() => {
     const okEmail = isValidEmail(form.email);
     const okPw = String(form.password || '').length >= 8;
@@ -40,6 +44,7 @@ export default function RegisterPage() {
     setForm((p) => ({ ...p, [name]: value }));
   };
 
+  // Three-step flow: 1) POST register.php, 2) save tokens if returned, 3) fallback auto-login via login.php
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');

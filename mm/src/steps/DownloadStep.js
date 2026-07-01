@@ -1,16 +1,20 @@
 // mm/src/steps/downloadStep.js
+// Renders the formatted file download UI after a successful payment.
+// Guards access by checking order.paymentStatus; redirects to /workflow/order if unpaid.
 import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWorkflow } from '../store/workflowContext';
 
+// Renders download buttons for the formatted PDF and EPUB outputs.
+// Used on the /workflow/download route (not currently in the WorkflowPage router but available standalone).
 export default function DownloadStep() {
   const nav = useNavigate();
   const { order } = useWorkflow();
 
   const isPaid = order?.paymentStatus === 'paid';
 
+  // Redirect any unpaid user who lands here directly back to the order step
   useEffect(() => {
-    // Gate downloads
     if (!isPaid) {
       nav('/workflow/order', { replace: true });
     }

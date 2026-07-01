@@ -1,4 +1,7 @@
 // mm/src/steps/completeOrderStep.js
+// Step 5 (final): package selection, order summary, and Stripe checkout.
+// Uploads all IndexedDB files to the backend, then redirects to the Stripe checkout URL.
+// Rendered inside WorkflowContainer via WorkflowPage at /workflow/order.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useWorkflow } from '../store/workflowContext';
 
@@ -12,22 +15,26 @@ import { loadWorkflowFiles, clearWorkflowFiles } from '../utils/fileStore';
 import { uploadDocuments } from '../api/uploadDocuments';
 import { createCheckoutSession } from '../api/checkout';
 
+// Package price lookup — mirrors the PACKAGES array in packageSelector.js
 const PACKAGE_PRICES = {
   basic: 49,
   standard: 99,
   premium: 199,
 };
 
+// Returns window.location.origin safely in both browser and SSR environments
 function getOriginSafe() {
   if (typeof window === 'undefined') return '';
   return window.location.origin || '';
 }
 
+// Convert any value to a finite number or return fallback — avoids NaN in price calculations
 function safeNumber(v, fallback = 0) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
 
+// Format a byte count into a human-readable string (B, KB, MB, GB)
 function formatBytes(bytes) {
   const n = Number(bytes || 0);
   if (!n) return '—';
@@ -56,10 +63,10 @@ export default function CompleteOrderStep() {
   const [storedFiles, setStoredFiles] = useState([]);
   const [filesLoading, setFilesLoading] = useState(true);
 
-  // Prevent duplicate resume runs (React strict mode + rerenders)
+  // Ref flag prevents the pending-checkout resume from running twice under React strict mode
   const resumeRanRef = useRef(false);
 
-  // Load stored files for preview + gating Pay
+  // On mount: load IndexedDB files to preview them and gate the Pay button until files are present
   useEffect(() => {
     let mounted = true;
     (async () => {
@@ -78,7 +85,7 @@ export default function CompleteOrderStep() {
     };
   }, []);
 
-  // Autofill email if signed in and empty
+  // Pre-fill the delivery email from the logged-in user's account email if the field is still empty
   useEffect(() => {
     if (!signedIn) return;
     if ((order?.deliveryEmail || '').trim()) return;
@@ -87,6 +94,8 @@ export default function CompleteOrderStep() {
     if (em) setOrder((p) => ({ ...p, deliveryEmail: em }));
   }, [signedIn, order?.deliveryEmail, setOrder]);
 
+  // Build the full checkout payload object from context state — memoized so PaymentDelivery
+  // receives a stable function reference and doesn't re-run on unrelated renders
   const checkoutPayload = useMemo(() => {
     return () => ({
       bookTitle: bookDetails?.title || '',
@@ -121,11 +130,15 @@ export default function CompleteOrderStep() {
     });
   }, [bookDetails, details, design]);
 
+  // Re-reads IndexedDB to refresh the file preview list without a full page reload
   async function refreshStoredFiles() {
     const files = await loadWorkflowFiles();
     setStoredFiles(files || []);
   }
 
+// Reads all blobs from IndexedDB and uploads each one to the backend with metadata.
+// For multi-select arrays (ageRanges, demographics, channels) only the first ID is sent
+// because the backend currently accepts a single scalar per field.
 async function uploadWorkflowFilesToBackend() {
     const files = await loadWorkflowFiles(); // [{ id, file, name, tag, ... }]
 
@@ -184,6 +197,8 @@ async function uploadWorkflowFilesToBackend() {
   }
 
 
+  // Main checkout flow: upload files → create Stripe session → redirect.
+  // Sets busy state with status messages so the user sees feedback during each async phase.
   async function startCheckout({ packageId, amount, deliveryEmail, payload }) {
     setError('');
     setBusy(true);
@@ -219,7 +234,8 @@ async function uploadWorkflowFilesToBackend() {
     }
   }
 
-  // Resume after login/register
+  // If the user had to register mid-flow, check for a pending checkout in localStorage and resume it.
+  // Runs once after sign-in is detected; resumeRanRef prevents double-execution.
   useEffect(() => {
     const run = async () => {
       if (!signedIn) return;

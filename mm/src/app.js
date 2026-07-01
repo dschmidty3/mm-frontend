@@ -1,4 +1,6 @@
 // mm/src/App.js
+// Application root: wraps everything in WorkflowProvider, renders the persistent navbar, and declares all routes.
+// AppShell owns the top-nav auth state; App wraps it in the context provider.
 import React, { useEffect, useState } from 'react';
 import { Routes, Route, Link, NavLink, useNavigate } from 'react-router-dom';
 
@@ -14,10 +16,14 @@ import ForgotPasswordPage from './pages/forgotPassword';
 import ResetPasswordPage from './pages/resetPassword';
 
 
+// Inner shell component that has access to React Router's navigation context.
+// WorkflowProvider must wrap AppShell so that useWorkflow() works inside all routes.
 function AppShell() {
   const nav = useNavigate();
   const [signedIn, setSignedIn] = useState(isSignedIn());
 
+  // Keep the navbar in sync when auth state changes in another tab (storage event)
+  // or within this tab (custom mm_auth_changed event dispatched by saveAuth/clearAuth).
   useEffect(() => {
     const sync = () => setSignedIn(isSignedIn());
     window.addEventListener('storage', sync);
@@ -28,6 +34,7 @@ function AppShell() {
     };
   }, []);
 
+  // Clear tokens, update local auth state, and redirect to home
   const onLogout = () => {
     clearAuth();
     setSignedIn(false);
@@ -111,6 +118,8 @@ function AppShell() {
   );
 }
 
+// Root component exported to index.js; WorkflowProvider must be outside AppShell so all route
+// components can call useWorkflow() without leaving the provider boundary.
 function App() {
   return (
     <WorkflowProvider>

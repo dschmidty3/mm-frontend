@@ -1,24 +1,31 @@
 // mm/src/steps/paymentSuccessStep.js
+// Landing page for successful Stripe redirects — verifies payment server-side before marking as paid.
+// Stripe sends the user here with a session_id query param after a successful checkout.
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { useWorkflow } from '../store/workflowContext';
 
+// Empty string triggers the dev-mock path which skips actual verification
 const API_BASE = process.env.REACT_APP_API_BASE_URL || '';
 
+// Verifies the Stripe session ID on mount; shows spinner → success/failure UI, then redirects.
 export default function PaymentSuccessStep() {
   const nav = useNavigate();
   const [params] = useSearchParams();
   const { order, setOrder } = useWorkflow();
 
-  const [status, setStatus] = useState('verifying'); // verifying | verified | failed
+  // status drives the icon and heading: 'verifying' | 'verified' | 'failed'
+  const [status, setStatus] = useState('verifying');
   const [message, setMessage] = useState('Verifying payment with the server…');
 
+  // Runs once on mount; cancelled flag prevents setState calls after unmount
   useEffect(() => {
     let cancelled = false;
 
     const run = async () => {
       try {
+        // Accept multiple common Stripe session ID param names for resilience
         const sessionId =
           params.get('session_id') ||
           params.get('sessionId') ||

@@ -1,14 +1,19 @@
 // mm/src/components/paymentDelivery.js
+// Email delivery field + Pay button for the Order step (CompleteOrderStep).
+// Handles two flows: logged-in (calls onPay) and logged-out (saves pending checkout, redirects to /register).
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isSignedIn } from '../utils/auth';
 import { setPendingCheckout } from '../utils/pendingCheckout';
 
+// Basic RFC-5322 pattern: requires a local part, @, and a domain with at least one dot
 function isValidEmail(email) {
   const v = String(email || '').trim();
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 }
 
+// Renders the payment/delivery card inside CompleteOrderStep.
+// Props: packageId, packagePrices, email, onEmailChange, checkoutPayload (fn), onPay (fn), disabled.
 export default function PaymentDelivery({
   packageId,
   packagePrices,
@@ -24,11 +29,13 @@ export default function PaymentDelivery({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  // Look up the dollar amount for the selected package; defaults to 0 if not found
   const amount = useMemo(() => {
     const n = packagePrices?.[packageId];
     return Number.isFinite(n) ? n : 0;
   }, [packageId, packagePrices]);
 
+  // Gate the Pay button: requires a valid email, a non-zero price, and no active request
   const canContinue = useMemo(() => {
     return isValidEmail(email) && amount > 0 && !busy && !disabled;
   }, [email, amount, busy, disabled]);
@@ -44,6 +51,8 @@ export default function PaymentDelivery({
     const payload = typeof checkoutPayload === 'function' ? checkoutPayload() : {};
 
     // --- LOGGED OUT FLOW ---
+    // Snapshot the checkout intent in localStorage, then redirect to /register to create an account.
+    // CompleteOrderStep reads this snapshot after the user signs in to resume automatically.
     if (!signedIn) {
       setPendingCheckout({
         packageId,

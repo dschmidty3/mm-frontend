@@ -1,4 +1,7 @@
 // mm/src/components/WorkflowContainer.js
+// Shared chrome for every step: header with step counter, animated progress bar,
+// numbered stepper nav, step content area, and Prev/Next footer buttons.
+// Used by WorkflowPage to wrap UploadStep, DesignStep, PreviewStep, DetailsStep, and CompleteOrderStep.
 import React, { useMemo, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -8,13 +11,13 @@ import { useWorkflow } from '../store/workflowContext';
 import SaveProgressPrompt from './SaveProgressPrompt';
 import { isSignedIn } from '../utils/auth';
 
+// Ordered step definitions used to build the stepper UI and drive Prev/Next navigation
 const STEPS = [
   { num: 1, label: 'Upload', route: '/workflow/start' },
   { num: 2, label: 'Design', route: '/workflow/design' },
   { num: 3, label: 'Preview', route: '/workflow/preview' },
   { num: 4, label: 'Details', route: '/workflow/details' },
   { num: 5, label: 'Order & Download', route: '/workflow/order' },
-
 ];
 
 const WorkflowContainer = ({
@@ -39,10 +42,12 @@ const WorkflowContainer = ({
 
   const totalSteps = STEPS.length;
 
+  // Compute the filled width of the progress bar as a percentage of total steps
   const progressPercent = useMemo(() => {
     return Math.round((Math.min(Math.max(step, 1), totalSteps) / totalSteps) * 100);
   }, [step, totalSteps]);
 
+  // Check whether the user has entered any data so we can prompt them to save before leaving
   const hasProgress = useMemo(() => {
     const hasBook = Object.values(bookDetails || {}).some(
       (v) => String(v || '').trim().length > 0
@@ -59,6 +64,7 @@ const WorkflowContainer = ({
     return hasBook || hasFiles || hasDesign || hasDetails;
   }, [bookDetails, manuscriptFiles, design, details]);
 
+  // Navigate to the next STEPS entry by matching the current step number
   const goNextByStep = () => {
     const idx = STEPS.findIndex((s) => s.num === step);
     if (idx >= 0 && STEPS[idx + 1]) {
@@ -66,6 +72,7 @@ const WorkflowContainer = ({
     }
   };
 
+  // Navigate to the previous STEPS entry, or fall back to the home page on step 1
   const goPrevByStep = () => {
     const idx = STEPS.findIndex((s) => s.num === step);
     if (idx > 0 && STEPS[idx - 1]) {
@@ -75,6 +82,8 @@ const WorkflowContainer = ({
     }
   };
 
+  // On step 1, offer unsigned users the chance to save before advancing;
+  // otherwise delegate to the caller's onNext or fall back to route-based navigation.
   const handleNext = () => {
     if (hideNext) return;
 
@@ -102,6 +111,7 @@ const WorkflowContainer = ({
     goPrevByStep();
   };
 
+  // Called when the user dismisses the save prompt and chooses to continue without an account
   const handleSaveWithoutAccount = () => {
     setShowSavePrompt(false);
     if (typeof onNext === 'function') onNext();
@@ -169,7 +179,7 @@ const WorkflowContainer = ({
           </div>
         </div>
 
-        {/* Content */}
+        {/* Content — keyed by pathname so framer-motion re-animates on every route change */}
         <motion.div
           key={location.pathname}
           initial={{ opacity: 0, y: 12 }}

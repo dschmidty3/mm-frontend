@@ -1,5 +1,9 @@
+// mm/src/api/options.js
+// Fetches all dropdown option lists (ages, categories, channels, etc.) used throughout the workflow.
+// Consumed exclusively by workflowContext.js via getWorkflowOptions().
 import axios from 'axios';
 
+// Fall back to production base URL when no env variable is set
 const DEFAULT_API_BASE = 'https://manuscriptmagic.ai/services';
 const API_BASE = process.env.REACT_APP_API_BASE_URL || DEFAULT_API_BASE;
 
@@ -9,6 +13,8 @@ const API_BASE = process.env.REACT_APP_API_BASE_URL || DEFAULT_API_BASE;
 // We find them with a case-insensitive /OptionId$/ regex so we don't need to
 // hard-code every endpoint name.
 
+// Extract the canonical numeric/string id from an option object.
+// The regex /optionid$/i matches any field ending in "OptionId" case-insensitively.
 function resolveId(x) {
   // Spec says "returns id and name" — try standard names first
   if (x.id != null) return String(x.id);
@@ -29,6 +35,8 @@ function resolveId(x) {
   return '';
 }
 
+// Find the parent category id on a subcategory record.
+// Avoids returning the record's own id by comparing against ownId.
 function resolveCategoryId(x, ownId) {
   if (x.categoryId != null) return String(x.categoryId);
   if (x.CategoryId != null) return String(x.CategoryId);
@@ -43,6 +51,7 @@ function resolveCategoryId(x, ownId) {
   return '';
 }
 
+// Tolerates both bare-array responses and wrapped objects like { success: true, categoryoptions: [] }
 function extractArray(data) {
   if (Array.isArray(data)) return data;
   if (!data || typeof data !== 'object') return [];
@@ -55,6 +64,8 @@ function extractArray(data) {
   return [];
 }
 
+// Normalize raw API data into a uniform array of { id, name, categoryId } objects.
+// Entries with a missing id or name are filtered out to prevent broken dropdowns.
 function normalizeOptions(data) {
   const raw = extractArray(data);
 
@@ -70,6 +81,9 @@ function normalizeOptions(data) {
 
 // ── Fetcher ───────────────────────────────────────────────────────────────────
 
+// Generic fetcher for a single options endpoint; normalizes and logs the result.
+// Input: endpoint string (e.g. "getAgeOptions.php")
+// Output: normalized array of { id, name, categoryId }
 async function getOptions(endpoint) {
   const resp = await axios.get(`${API_BASE}/${endpoint}`, {
     headers: { Accept: 'application/json' },
@@ -94,6 +108,9 @@ export function getExperienceOptions()   { return getOptions('getExperienceOptio
 export function getSubcategoryOptions()  { return getOptions('getSubcategoryOptions.php'); }
 export function getTagOptions()          { return getOptions('getTagOptions.php'); }
 
+// Fetches all seven option lists in parallel using Promise.allSettled.
+// Failed individual endpoints degrade gracefully to [] rather than crashing the whole workflow.
+// Returns: { ages, categories, channels, demographics, experiences, subcategories, tags }
 export async function getWorkflowOptions() {
   const keys = ['ages', 'categories', 'channels', 'demographics', 'experiences', 'subcategories', 'tags'];
 

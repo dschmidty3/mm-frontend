@@ -1,6 +1,9 @@
 // mm/src/utils/auth.js
+// Centralised auth helpers used across api/, pages/, and components/.
+// Persists tokens and user info in localStorage; exposes typed getters and saveAuth/clearAuth.
 import { refreshTokens } from '../api/refresh';
 
+// localStorage key names — prefixed with "mm_" to avoid collisions with other apps
 const ACCESS_KEY = 'mm_accessToken';
 const REFRESH_KEY = 'mm_refreshToken';
 const USER_ID_KEY = 'mm_userId';
@@ -9,7 +12,9 @@ const EMAIL_KEY = 'mm_email';
 // New (optional) name storage
 const NAME_KEY = 'mm_name';
 
+// Tracks when the access token was issued so we know when to proactively refresh
 const ACCESS_CREATED_KEY = 'mm_accessTokenCreatedAt';
+// Access tokens expire after 15 minutes; we refresh before any API call that detects staleness
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 
 /**
@@ -50,18 +55,22 @@ export async function getAccessToken() {
   }
 }
 
+// Returns the raw refresh token string; used by refreshTokens() in api/refresh.js
 export function getRefreshToken() {
   return localStorage.getItem(REFRESH_KEY) || '';
 }
 
+// Returns the stored user ID string; displayed on the Account page
 export function getUserId() {
   return localStorage.getItem(USER_ID_KEY) || '';
 }
 
+// Returns the user's email from localStorage; used to auto-fill the delivery email field
 export function getUserEmail() {
   return localStorage.getItem(EMAIL_KEY) || '';
 }
 
+// Returns the user's display name if provided at registration
 export function getUserName() {
   return localStorage.getItem(NAME_KEY) || '';
 }
@@ -84,6 +93,7 @@ export function getDisplayName() {
   return uid.length > 10 ? `${uid.slice(0, 6)}…${uid.slice(-4)}` : uid;
 }
 
+// Quick boolean check used throughout to gate features and redirect unauthenticated users
 export function isSignedIn() {
   return !!(localStorage.getItem(ACCESS_KEY) || '');
 }
@@ -109,6 +119,7 @@ export function saveAuth({ userId, accessToken, refreshToken, email, name }) {
   window.dispatchEvent(new Event('mm_auth_changed'));
 }
 
+// Remove all auth data from localStorage and dispatch mm_auth_changed so the navbar updates
 export function clearAuth() {
   localStorage.removeItem(USER_ID_KEY);
   localStorage.removeItem(ACCESS_KEY);

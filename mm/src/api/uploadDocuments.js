@@ -1,8 +1,11 @@
 // mm/src/api/uploadDocuments.js
+// Uploads a single manuscript file with metadata to the backend.
+// Called by CompleteOrderStep during checkout, and by AccountPage for standalone uploads.
 import axios from 'axios';
 import { withAuthRetry } from './refresh';
 import { getAccessToken } from '../utils/auth';
 
+// Fall back to the production URL if no env override is set
 const DEFAULT_API_BASE = 'https://manuscriptmagic.ai/services';
 const API_BASE = process.env.REACT_APP_API_BASE_URL || DEFAULT_API_BASE;
 
@@ -17,6 +20,9 @@ const API_BASE = process.env.REACT_APP_API_BASE_URL || DEFAULT_API_BASE;
  *   - authorPrefix, authorFirstName, authorMiddleName, authorLastName, authorSuffix
  *   - subtitle, description, primaryLanguage
  */
+// Upload a single document with metadata fields to uploadDocument.php.
+// Input: file (File blob), onProgress(pct) callback, fields object with all metadata IDs.
+// Output: { success: true, data, status } on success; { success: false, error, status } on failure.
 export async function uploadDocuments(file, onProgress, fields = {}) {
   const url = `${API_BASE}/uploadDocument.php`;
 
@@ -52,6 +58,7 @@ export async function uploadDocuments(file, onProgress, fields = {}) {
   console.log('[upload] FormData fields being sent:', sent);
 
   try {
+    // withAuthRetry will re-fetch the token and retry once if the server returns 401
     const response = await withAuthRetry(async () => {
       const accessToken = await getAccessToken();
       if (!accessToken) throw new Error('Missing access token');
@@ -60,6 +67,7 @@ export async function uploadDocuments(file, onProgress, fields = {}) {
         headers: {
           Authorization: `Bearer ${accessToken}`,
         },
+        // Report upload progress as a 0–100 percentage via the optional callback
         onUploadProgress: (evt) => {
           if (!onProgress) return;
           const total = evt.total || file?.size || 0;

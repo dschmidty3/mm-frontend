@@ -1,5 +1,10 @@
+// mm/src/components/orderSummary.js
+// Read-only summary card displayed in CompleteOrderStep showing book title, author, format, and total.
+// Receives data from WorkflowContext via CompleteOrderStep — does not read context directly.
 import React, { useMemo } from 'react';
 
+// Renders: Book Title, Author (assembled from prefix + names + suffix), Format string, and Total price.
+// Props: bookTitle, details (author name parts), design (typography/layout/trim), packageId, packagePrices.
 export default function OrderSummary({
   bookTitle = '',
   details,
@@ -7,11 +12,13 @@ export default function OrderSummary({
   packageId = 'standard',
   packagePrices = {},
 }) {
+  // Resolve the package price from the lookup table; defaults to 0 if packageId is not found
   const total = useMemo(() => {
     const n = packagePrices?.[packageId];
     return Number.isFinite(n) ? n : 0;
   }, [packageId, packagePrices]);
 
+  // Assemble the full author display name: "Dr. Jane A. Smith Jr."
   const authorName = useMemo(() => {
     const first = (details?.firstName || '').trim();
     const last = (details?.lastName || '').trim();
@@ -25,6 +32,7 @@ export default function OrderSummary({
     return withSuffix || '—';
   }, [details]);
 
+  // Compose a single-line format string for display: e.g. "6x9 • hybrid • standard"
   const formatLine = useMemo(() => {
     const trim = design?.trim ? String(design.trim) : '—';
     const typo = design?.typography ? String(design.typography) : '—';

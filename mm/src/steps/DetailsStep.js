@@ -1,8 +1,11 @@
 // mm/src/steps/detailsStep.js
+// Step 4 of the workflow: collects detailed author and publishing metadata.
+// Rendered inside WorkflowContainer via WorkflowPage at /workflow/details.
 import React, { useMemo } from 'react';
 import { useWorkflow } from '../store/workflowContext';
 
 // ---------------- UI atoms ----------------
+// Small reusable layout components scoped to this file to keep JSX clean
 
 const Pill = ({ selected, children, onClick }) => (
   <button
@@ -55,20 +58,23 @@ const Textarea = (props) => (
 
 // ---------------- component ----------------
 
+// Renders four expandable sections: Author Information, Book Information, Target Audience, Publishing Goals.
+// All form fields write directly into the `details` slice of WorkflowContext on each change.
 const DetailsStep = () => {
   const { details, setDetails, options } = useWorkflow();
 
   // Ensure contributors is always an array
   const contributors = Array.isArray(details?.contributors) ? details.contributors : [];
 
-  // Find the "All Ages" option ID so the mutual-exclusion logic works
-  // regardless of what the API calls it.
+  // Resolve the "All Ages" option ID by name so we can apply mutual-exclusion logic.
+  // Memoized to avoid re-searching the options array on every render.
   const allAgesId = useMemo(
     () => options.ages.find((o) => o.name.toLowerCase() === 'all ages')?.id ?? null,
     [options.ages]
   );
 
-  // Generic array toggle — stores option IDs
+  // Toggle an option ID in/out of a details array field (e.g. demographics, distributionChannels).
+  // Input: key = field name on details object, id = option ID string to toggle
   const toggleFromArray = (key, id) => {
     const current = Array.isArray(details[key]) ? details[key] : [];
     const exists = current.includes(id);
@@ -101,7 +107,7 @@ const DetailsStep = () => {
     return current.includes(id);
   };
 
-  // CONTRIBUTORS: add / update / remove
+  // Add a blank contributor entry with a unique UUID to the contributors array
   const addContributor = () => {
     const next = [
       ...contributors,
@@ -115,11 +121,13 @@ const DetailsStep = () => {
     setDetails({ ...details, contributors: next });
   };
 
+  // Merge partial patch into the matching contributor by id without mutating others
   const updateContributor = (id, patch) => {
     const next = contributors.map((c) => (c.id === id ? { ...c, ...patch } : c));
     setDetails({ ...details, contributors: next });
   };
 
+  // Filter out a contributor by id and persist the updated array to context
   const removeContributor = (id) => {
     const next = contributors.filter((c) => c.id !== id);
     setDetails({ ...details, contributors: next });

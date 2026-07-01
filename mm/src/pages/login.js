@@ -1,4 +1,6 @@
 // mm/src/pages/login.js
+// Sign-in page at /login — posts credentials to login.php and stores the returned tokens via saveAuth().
+// Linked from RegisterPage, ForgotPasswordPage, and the App.js navbar.
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { saveAuth } from '../utils/auth';
@@ -11,6 +13,7 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 }
 
+// Full-page login form; on success calls saveAuth() and navigates to /documents.
 export default function LoginPage() {
   const nav = useNavigate();
 
@@ -19,6 +22,7 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [serverMessage, setServerMessage] = useState('');
 
+  // Submit button is disabled until email is valid, password is non-empty, and no request is in flight
   const canSubmit = useMemo(() => {
     return isValidEmail(form.email) && String(form.password || '').length > 0 && !loading;
   }, [form, loading]);
@@ -28,6 +32,7 @@ export default function LoginPage() {
     setForm((p) => ({ ...p, [name]: value }));
   };
 
+  // POST to login.php; on success saves tokens and redirects; on failure displays server error message
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');

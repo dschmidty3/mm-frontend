@@ -1,4 +1,7 @@
 // mm/src/pages/resetPassword.js
+// Password-reset page at /reset-password?email=...&token=...
+// Reads email and token from the URL (placed there by the backend reset email link).
+// Mounted by App.js; linked from ForgotPasswordPage success screen.
 import React, { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
@@ -8,6 +11,8 @@ const API_BASE =
 // per note: endpoint is "resetpassword" (no .php)
 const RESET_PASSWORD_ENDPOINT = `${API_BASE}/resetpassword`;
 
+// Custom hook that parses the URL query string into a URLSearchParams object.
+// Memoized on the search string so it doesn't recreate on unrelated re-renders.
 function useQuery() {
   const { search } = useLocation();
   return useMemo(() => new URLSearchParams(search), [search]);
@@ -18,10 +23,12 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 }
 
+// Renders new-password and confirm-password fields gated by URL params; shows a helpful error if the link is bad.
 export default function ResetPasswordPage() {
   const nav = useNavigate();
   const query = useQuery();
 
+  // These values come from the reset link the backend emailed to the user
   const emailFromUrl = query.get('email') || '';
   const tokenFromUrl = query.get('token') || '';
 
@@ -34,6 +41,7 @@ export default function ResetPasswordPage() {
 
   const passwordsMatch = password.length > 0 && password === confirm;
 
+  // All five conditions must be true: valid email in URL, token present, pw ≥8 chars, match, not submitting
   const canSubmit = useMemo(() => {
     return (
       isValidEmail(emailFromUrl) &&

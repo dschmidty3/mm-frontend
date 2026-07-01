@@ -1,4 +1,6 @@
 // mm/src/pages/account.js
+// Account dashboard at /account — shows the user's documents with upload and download actions.
+// Redirects to /login if not signed in; mounted by App.js.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -7,6 +9,7 @@ import { listDocuments } from '../api/listDocuments';
 import { uploadDocuments } from '../api/uploadDocuments';
 import { downloadAndSaveDocuments } from '../api/downloadDocuments';
 
+// Format a byte count as a human-readable string (B/KB/MB/GB) with up to 2 decimal places
 function formatBytes(bytes) {
   const n = Number(bytes || 0);
   if (!n) return '—';
@@ -20,10 +23,12 @@ function formatBytes(bytes) {
   return `${v.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
 }
 
+// Renders the Account page with upload card, documents list, and per-document download buttons.
 export default function AccountPage() {
   const nav = useNavigate();
   const fileRef = useRef(null);
 
+  // Read userId once on mount for display in the page header
   const userId = useMemo(() => getUserId(), []);
 
   const [docs, setDocs] = useState([]);
@@ -35,6 +40,7 @@ export default function AccountPage() {
   const [downloadingId, setDownloadingId] = useState('');
   const [error, setError] = useState('');
 
+  // Fetch the user's document list from the backend; wrapped in useCallback to avoid re-creating on every render
   const refreshDocs = useCallback(async () => {
     setError('');
     setLoading(true);
@@ -58,6 +64,7 @@ export default function AccountPage() {
     }
   }, []);
 
+  // On mount: redirect to /login if not authenticated; otherwise load the documents list
   useEffect(() => {
     if (!isSignedIn()) {
       nav('/login', { replace: true });
@@ -71,6 +78,7 @@ export default function AccountPage() {
     nav('/', { replace: true });
   };
 
+  // Triggered when the user selects a file via the hidden input; uploads it and refreshes the list
   const onChooseFile = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -98,6 +106,7 @@ export default function AccountPage() {
     }
   };
 
+  // Download a specific document by its documentId; tracks which row is in-progress via downloadingId
   const onDownload = async (doc) => {
     const id = doc?.documentId;
     if (!id) return;

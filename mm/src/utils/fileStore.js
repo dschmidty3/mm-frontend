@@ -1,11 +1,15 @@
 // mm/src/utils/fileStore.js
 // Stores File blobs in IndexedDB so we can recover after navigating to Register/Login.
+// Used by UploadStep, PreviewStep, PreviewStage, and CompleteOrderStep.
 
-
+// IndexedDB database name and version — bump DB_VERSION to trigger onupgradeneeded
 const DB_NAME = 'mm_workflow_db';
 const DB_VERSION = 3;
+// Object store (table) name within the database
 const STORE = 'workflow_files';
 
+// Opens (or creates) the IndexedDB database and returns a db handle.
+// Handles version conflicts by deleting and recreating the database.
 function openDb() {
   return new Promise((resolve, reject) => {
     if (!window.indexedDB) {
@@ -15,8 +19,10 @@ function openDb() {
 
     const req = indexedDB.open(DB_NAME, DB_VERSION);
 
+    // Called when the database is created fresh or version number has increased
     req.onupgradeneeded = () => {
       const db = req.result;
+      // Drop and recreate the store to ensure a clean schema on version bump
       if (db.objectStoreNames.contains(STORE)) {
         db.deleteObjectStore(STORE);
       }
@@ -43,7 +49,9 @@ function openDb() {
   });
 }
 
-// Save/update one file record
+// Persist or overwrite a single file record in IndexedDB.
+// Input: record { id, file (File blob), name, tag } — id must be a UUID from UploadStep.
+// Output: resolves void on success, rejects with an error on failure.
 export async function saveWorkflowFile(record) {
   if (!record?.id) throw new Error('saveWorkflowFile requires record.id');
   if (!record?.file) throw new Error('saveWorkflowFile requires record.file');
@@ -86,7 +94,8 @@ export async function saveWorkflowFile(record) {
   });
 }
 
-// Remove one by id
+// Delete a single file record from IndexedDB by its UUID.
+// Called from UploadStep's onDelete handler after the user removes a file.
 export async function removeWorkflowFile(id) {
   if (!id) return;
   const db = await openDb();
@@ -106,7 +115,9 @@ export async function removeWorkflowFile(id) {
   });
 }
 
-// Load all stored files
+// Read all stored file records from IndexedDB.
+// Returns: array of { id, name, tag, file (File blob), type, size, savedAt }
+// Used by PreviewStep and CompleteOrderStep to retrieve blobs for preview and upload.
 export async function loadWorkflowFiles() {
   const db = await openDb();
   return new Promise((resolve, reject) => {
@@ -139,7 +150,7 @@ export async function loadWorkflowFiles() {
   });
 }
 
-// Clear everything
+// Wipe the entire object store — called after a successful checkout to free storage.
 export async function clearWorkflowFiles() {
   const db = await openDb();
   await new Promise((resolve, reject) => {

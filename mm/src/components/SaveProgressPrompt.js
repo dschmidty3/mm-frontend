@@ -1,5 +1,10 @@
+// mm/src/components/SaveProgressPrompt.js
+// Modal overlay shown to unsigned users when they click Next on step 1 with files or data entered.
+// Rendered by WorkflowContainer; gives the user the option to sign up or continue anonymously.
 import React from 'react';
 
+// Renders nothing when isOpen is false — keeps the DOM clean between show/hide cycles.
+// Props: isOpen (bool), onClose (cancel), onSaveWithoutAccount (continue without signing in).
 const SaveProgressPrompt = ({ isOpen, onClose, onSaveWithoutAccount }) => {
   if (!isOpen) return null;
 

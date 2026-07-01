@@ -1,8 +1,11 @@
 // mm/src/api/listDocuments.js
+// Fetches the authenticated user's uploaded documents from the backend.
+// Used by AccountPage and DocumentsDashboard to populate the documents list.
 import axios from 'axios';
 import { withAuthRetry } from './refresh';
 import { getAccessToken } from '../utils/auth';
 
+// Fall back to the production URL if no env override is set
 const DEFAULT_API_BASE = 'https://manuscriptmagic.ai/services';
 const API_BASE = process.env.REACT_APP_API_BASE_URL || DEFAULT_API_BASE;
 
@@ -17,6 +20,9 @@ const API_BASE = process.env.REACT_APP_API_BASE_URL || DEFAULT_API_BASE;
  *   }
  * ]
  */
+// Maps a raw backend document object to a consistent camelCase shape.
+// Handles both PascalCase and camelCase keys since the backend schema may evolve.
+// Output: { documentId, filename, size, uploadedAt, filePath, ageOptionId, ... }
 function normalizeDocument(raw = {}) {
   const documentId = raw.DocumentId || raw.documentId || raw.id || null;
 
@@ -69,6 +75,8 @@ function normalizeDocument(raw = {}) {
   };
 }
 
+// GET listDocuments.php — returns all documents for the authenticated user.
+// Output: { success: true, data: { documents: [...] }, status } or { success: false, error, status }
 export async function listDocuments() {
   const url = `${API_BASE}/listDocuments.php`;
 
@@ -96,6 +104,7 @@ export async function listDocuments() {
     );
 
     const rawData = response.data;
+    // Backend may return a bare array or wrap it in { documents: [] }; handle both
     const rawDocs = Array.isArray(rawData)
       ? rawData
       : Array.isArray(rawData?.documents)

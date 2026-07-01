@@ -1,4 +1,7 @@
 // mm/src/steps/PreviewStep.js
+// Step 3 of the workflow: renders a paginated two-page book spread from the uploaded manuscript.
+// Supports DOCX (via mammoth), PDF (via pdfjs-dist), TXT, and MD file types.
+// Rendered inside WorkflowContainer via WorkflowPage at /workflow/preview.
 import React, { useEffect, useMemo, useState } from 'react';
 import mammoth from 'mammoth';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf';
@@ -6,12 +9,16 @@ import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf';
 import { useWorkflow } from '../store/workflowContext';
 import { loadWorkflowFiles } from '../utils/fileStore';
 
+// Point the pdfjs worker at a CDN-hosted script to avoid bundling it into the main chunk
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/5.7.284/pdf.worker.min.js';
 
 const SAMPLE_TEXT = `Upload a PDF, TXT, MD, or DOCX file to see a live manuscript preview here.`;
 
+// Characters per simulated page — roughly one page of 12pt prose at standard margins
 const PAGE_CHAR_LIMIT = 1200;
 
+// Extract all text from a PDF file by iterating every page via pdfjs-dist.
+// Returns a single concatenated string with double newlines between pages.
 async function extractTextFromPdf(file) {
   const arrayBuffer = await file.arrayBuffer();
 
@@ -34,6 +41,8 @@ async function extractTextFromPdf(file) {
   return fullText.trim();
 }
 
+// Dispatch text extraction to the appropriate method based on file extension.
+// Returns extracted text string or '' on failure/unsupported type.
 async function extractTextFromFile(file) {
   if (!file) return '';
 
@@ -62,6 +71,8 @@ async function extractTextFromFile(file) {
   }
 }
 
+// Splits the manuscript text into PAGE_CHAR_LIMIT-sized chunks and prepends a title page.
+// Returns: array of { type: 'title'|'body', title?, author?, text? } — consumed by renderPage().
 function buildPagesFromText(text, bookTitle, authorName) {
   const cleanText = (text || '').trim() || SAMPLE_TEXT;
 
@@ -83,15 +94,19 @@ function buildPagesFromText(text, bookTitle, authorName) {
   ];
 }
 
+// Renders a two-column book-spread preview with left/right page navigation.
+// Shows a design summary panel on the right with the chosen typography, layout, and trim.
 export default function PreviewStep() {
   const { manuscriptFiles, bookDetails, design } = useWorkflow();
 
   const [storedFiles, setStoredFiles] = useState([]);
   const [pages, setPages] = useState([]);
+  // spreadIndex is the current two-page spread number (0-indexed); each spread = two pages
   const [spreadIndex, setSpreadIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [previewMessage, setPreviewMessage] = useState('');
 
+  // On mount: load all file blobs from IndexedDB to have them available for text extraction
   useEffect(() => {
     let mounted = true;
 
@@ -124,6 +139,8 @@ export default function PreviewStep() {
     };
   }, []);
 
+  // Choose which stored file to extract preview text from.
+  // Priority: file tagged "Main Manuscript" by id → by tag → first file in the list.
   const selectedPreviewFile = useMemo(() => {
     if (!storedFiles.length) return null;
 
@@ -138,6 +155,7 @@ export default function PreviewStep() {
     );
   }, [storedFiles, manuscriptFiles]);
 
+  // Re-runs whenever the selected file or book details change; extracts text and rebuilds pages array
   useEffect(() => {
     let mounted = true;
 

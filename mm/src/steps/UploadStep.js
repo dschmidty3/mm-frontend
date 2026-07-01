@@ -1,10 +1,13 @@
 // mm/src/steps/uploadStep.js
+// Step 1 of the workflow: file selection, drag-and-drop, and basic book metadata.
+// Renders inside WorkflowContainer via WorkflowPage at /workflow/start.
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { useWorkflow } from '../store/workflowContext';
 import { saveWorkflowFile, removeWorkflowFile, loadWorkflowFiles } from '../utils/fileStore';
 
 
+// localStorage keys for file metadata, book details, and current phase — no File blobs (too large)
 const LS_FILES_KEY = 'mm_workflow_files_meta_v1';
 const LS_BOOK_KEY = 'mm_workflow_book_details_v1';
 const LS_UPLOAD_PHASE_KEY = 'mm_workflow_upload_phase_v1';
@@ -39,13 +42,15 @@ const UploadStep = () => {
 
   const category = bookDetails?.category || '';
 
-  // category is now an ID — filter subcategories directly by categoryId
+  // Compute subcategory options filtered by the selected category ID.
+  // Re-runs whenever category or the full subcategories list changes.
   const subOptions = useMemo(() => {
     if (!category) return [];
     return options.subcategories.filter((s) => s.categoryId === category);
   }, [category, options.subcategories]);
 
-  // ---- On mount: hydrate workflow from localStorage + IndexedDB (fileStore) ----
+  // On mount: restore previously entered data from both localStorage (fast) and IndexedDB (authoritative).
+  // Two-phase hydration: LS provides immediate render data; IDB overwrites with real file blobs.
   useEffect(() => {
     // hydrate bookDetails
     const savedBook = safeJsonParse(localStorage.getItem(LS_BOOK_KEY), null);
@@ -93,17 +98,17 @@ const UploadStep = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // persist phase
+  // Write the current upload phase to localStorage every time it changes
   useEffect(() => {
     localStorage.setItem(LS_UPLOAD_PHASE_KEY, uploadPhase);
   }, [uploadPhase]);
 
-  // persist book details
+  // Keep book details in localStorage in sync with context state
   useEffect(() => {
     localStorage.setItem(LS_BOOK_KEY, JSON.stringify(bookDetails || {}));
   }, [bookDetails]);
 
-  // persist file metadata (no File object)
+  // Persist file metadata (name, size, status — no File blob) so the list survives a reload
   useEffect(() => {
     const metaOnly = (manuscriptFiles || []).map((f) => ({
       id: f.id,
@@ -117,11 +122,11 @@ const UploadStep = () => {
     localStorage.setItem(LS_FILES_KEY, JSON.stringify(metaOnly));
   }, [manuscriptFiles]);
 
+  // Thin alias so local code can call upsertFile() rather than addFile() for clarity
   const upsertFile = (fileObj) => addFile(fileObj);
 
-  // MULTI-FILE SAVE:
-  // - user can select multiple at once
-  // - we save each File into IndexedDB via fileStore.saveWorkflowFile()
+  // Handles both drag-and-drop and file-input selection of one or more files.
+  // Each file is assigned a UUID, shown as 'saving' immediately, then stored to IndexedDB.
   const handleFiles = async (fileList) => {
     const files = Array.from(fileList || []);
     if (files.length === 0) return;
@@ -175,20 +180,23 @@ const UploadStep = () => {
     if (fileRef.current) fileRef.current.value = '';
   };
 
+  // Prevent default browser behavior (open file) and forward the dropped FileList to handleFiles
   const onDrop = (e) => {
     e.preventDefault();
     handleFiles(e.dataTransfer.files);
   };
 
+  // Triggered by the hidden <input type="file"> when the user picks files via the system dialog
   const onChoose = (e) => {
     handleFiles(e.target.files);
   };
 
+  // Advances the upload phase from 'ready' to 'metadata' (the form for title, author, etc.)
   const onStartAnalysis = () => {
     setUploadPhase('metadata');
   };
 
-  // If tag changes, persist tag to IDB as well (so Pay step can use it later)
+  // Update a file's tag in both the in-memory list and IndexedDB when the dropdown changes
   const onTagChange = async (id, newTag) => {
     upsertFile({ id, tag: newTag });
 
@@ -209,6 +217,7 @@ const UploadStep = () => {
     }
   };
 
+  // Remove a file from IndexedDB, then from the in-memory list; resets phase if no files remain
   const onDelete = async (id) => {
     try {
       await removeWorkflowFile(id);
@@ -221,6 +230,8 @@ const UploadStep = () => {
     if (next.length === 0) setUploadPhase('select');
   };
 
+  // Renders a single file row with name, size, status, optional tag dropdown, and delete button.
+  // showTagDropdown is true only in the metadata phase where the user assigns file types.
   const renderFileRow = (f, showTagDropdown) => (
     <li
       key={f.id}
@@ -266,7 +277,8 @@ const UploadStep = () => {
     </li>
   );
 
-  // PHASE 1: SELECT
+  // Phase rendering: each phase returns a completely different UI.
+  // Phase 1 (select): empty drop zone for initial file selection
   if (uploadPhase === 'select') {
     return (
       <div className="border-2 border-dashed border-slate-200 rounded-xl p-8 flex flex-col items-center bg-white">
@@ -314,7 +326,7 @@ const UploadStep = () => {
     );
   }
 
-  // PHASE 2: READY
+  // Phase 2 (ready): shows the uploaded file list and the "Start AI Analysis" CTA
   if (uploadPhase === 'ready') {
     return (
       <div className="border border-slate-200 rounded-xl p-8 bg-white">
@@ -362,7 +374,7 @@ const UploadStep = () => {
     );
   }
 
-  // PHASE 3: METADATA
+  // Phase 3 (metadata): book info form (title, author, category/subcategory) + tag dropdowns per file
   return (
     <div className="space-y-8">
       <div className="border border-slate-200 rounded-xl p-8 bg-white">

@@ -1,4 +1,7 @@
 // mm/src/steps/previewStage.js
+// Alternative preview component (older version) — also renders a two-page book spread.
+// This file predates PreviewStep.js and lacks PDF support; it is kept for reference.
+// NOTE: PreviewStep.js (with PDF support) is the active version used in WorkflowPage.
 import React, { useEffect, useMemo, useState } from 'react';
 import mammoth from 'mammoth';
 import { useWorkflow } from '../store/workflowContext';
@@ -12,6 +15,8 @@ Margaret closed her weathered journal, its pages filled with decades of dreams a
 
 const PAGE_CHAR_LIMIT = 1200; // rough chunk size per page
 
+// Extract plain text from TXT, MD, or DOCX files for preview rendering.
+// Returns null for unsupported types (e.g. PDF) — caller falls back to sample text.
 async function extractTextFromFile(file) {
   if (!file) return null;
 
@@ -37,6 +42,8 @@ async function extractTextFromFile(file) {
   }
 }
 
+// Splits text into PAGE_CHAR_LIMIT chunks and prepends two title pages (for the open-book look).
+// Returns an array of page objects consumed by the left/right render blocks.
 function buildPagesFromText(text, bookTitle, authorName) {
   const cleanText = (text || '').trim() || SAMPLE_TEXT;
 
@@ -58,6 +65,7 @@ function buildPagesFromText(text, bookTitle, authorName) {
   return pages;
 }
 
+// Renders an interactive book-spread preview using files from IndexedDB and design from context.
 export default function PreviewStep() {
   const { manuscriptFiles, bookDetails, design } = useWorkflow();
 
@@ -67,7 +75,7 @@ export default function PreviewStep() {
   const [spreadIndex, setSpreadIndex] = useState(0);
   const [error, setError] = useState('');
 
-  // Load real blobs from IndexedDB
+  // On mount: load all blobs from IndexedDB; an empty result shows sample text instead
   useEffect(() => {
     let mounted = true;
 
@@ -93,7 +101,7 @@ export default function PreviewStep() {
     };
   }, []);
 
-  // Build preview pages from the *first stored file* blob
+  // Re-build the pages array whenever the stored files or book details change
   useEffect(() => {
     let mounted = true;
 
@@ -131,8 +139,10 @@ export default function PreviewStep() {
     };
   }, [storedFiles, manuscriptFiles, bookDetails]);
 
+  // Calculate the maximum spread index and clamp current index to avoid out-of-range access
   const totalSpreads = Math.max(1, Math.ceil(pages.length / 2));
   const safeSpreadIndex = Math.min(spreadIndex, totalSpreads - 1);
+  // Each spread shows two consecutive pages: left = even index, right = odd index
   const leftPage = pages[safeSpreadIndex * 2] || null;
   const rightPage = pages[safeSpreadIndex * 2 + 1] || null;
 

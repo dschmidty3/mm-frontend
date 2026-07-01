@@ -1,4 +1,6 @@
 // mm/src/steps/designStep.js
+// Step 2 of the workflow: typography, layout density, and trim size selection with a live preview.
+// Rendered inside WorkflowContainer via WorkflowPage at /workflow/design.
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWorkflow } from '../store/workflowContext';
@@ -10,7 +12,7 @@ const LIVE_PARAS = [
   '"Every story begins with a single word," she whispered to herself, pen hovering over a fresh page. "And every word carries the weight of possibility."',
 ];
 
-// One-line sample shown ONLY in the Typography cards on the left
+// Classic pangram used to showcase every letter of a typeface in a single line
 const SAMPLE_SENTENCE = 'The quick brown fox jumps over the lazy dog.';
 
 const TYPE_OPTIONS = [
@@ -31,13 +33,17 @@ const TRIM_OPTIONS = [
   { key: '6x9',     title: '6" × 9"',     desc: 'Standard trade paperback format perfect for novels and longer works' },
 ];
 
+// Renders a two-column layout: left shows the active option cards (typography/layout/trim/summary),
+// right shows a live book-page preview that updates with every selection.
 export default function DesignStep() {
   const { design, setDesign } = useWorkflow();
   const nav = useNavigate();
 
-  // analyzing → recommendations
+  // Local phase tracks whether to show the fake "analyzing" spinner or the recommendation cards
   const [phase, setPhase] = useState(design.analyzed ? 'recommend' : 'analyzing');
 
+  // Simulate a brief "analysis" delay (1.2s), then flip analyzed=true and advance to recommendations.
+  // Clears the timeout if the component unmounts before it fires.
   useEffect(() => {
     if (phase !== 'analyzing') return;
     const t = setTimeout(() => {
@@ -47,7 +53,8 @@ export default function DesignStep() {
     return () => clearTimeout(t);
   }, [phase, setDesign]);
 
-  // save → progress → preview
+  // Animate the save progress bar by incrementing saveProgress in random steps every 220ms.
+  // Runs only while design.saving is true and progress hasn't reached 100 yet.
   useEffect(() => {
     if (!design.saving) return;
     if (design.saveProgress >= 100) return;
@@ -60,6 +67,7 @@ export default function DesignStep() {
     return () => clearInterval(id);
   }, [design.saving, design.saveProgress, setDesign]);
 
+  // When save animation completes (progress hits 100), mark saved and navigate to Preview
   useEffect(() => {
     if (design.saving && design.saveProgress >= 100) {
       setDesign((d) => ({ ...d, saving: false, saved: true }));
@@ -67,7 +75,7 @@ export default function DesignStep() {
     }
   }, [design.saving, design.saveProgress, setDesign, nav]);
 
-  // selections
+  // Selection handlers: each resets downstream selections to avoid stale combos
   const selectTypography = (key) =>
     setDesign((d) => ({ ...d, typography: key, layout: null, trim: null, stage: 'typography', saved: false }));
   const selectLayout = (key) =>
@@ -75,14 +83,17 @@ export default function DesignStep() {
   const selectTrim = (key) =>
     setDesign((d) => ({ ...d, trim: key, saved: false }));
 
-  // live preview classes & trim sizing
+  // Derive Tailwind class names for the live preview based on the user's current selections
   const ty = design.typography || 'hybrid';
   const layout = design.layout || 'standard';
   const trimKey = design.trim || '5.5x8.5';
+  // Replace 'x' with the Unicode multiplication sign for display
   const trimText = trimKey.replace('x', '×');
 
+  // Typography drives the heading and body font families in the preview panel
   const headingClass = ty === 'serif' ? 'font-serif' : 'font-sans';
   const bodyClass    = ty === 'serif' ? 'font-serif' : ty === 'sans' ? 'font-sans' : 'font-serif';
+  // Hybrid uses sans-serif for the chapter subhead to contrast with the serif body
   const subheadClass = ty === 'hybrid' ? 'font-sans text-slate-500' : `${headingClass} text-slate-500`;
 
   // Slight layout differences, but all readable and similar height
@@ -91,7 +102,7 @@ export default function DesignStep() {
     : layout === 'compact' ? 'text-[15px] leading-6'
     : 'text-[15px] leading-7';
 
-  // Trim size affects PREVIEW WIDTH only; height is natural so text always fits
+  // Trim size maps to a fixed rem width so the preview panel mimics actual book proportions
   const previewWidthStyles = {
     '5.5x8.5': { width: '21rem' },   // base size
     '5x8':     { width: '19.5rem' }, // a bit narrower

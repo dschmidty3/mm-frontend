@@ -1,4 +1,7 @@
 // mm/src/pages/workflowPage.js
+// Nested router that renders each workflow step inside WorkflowContainer at /workflow/*.
+// Owns all step-level canProceed gating logic and onNext/onPrevious handlers.
+// Imported by App.js and rendered at the /workflow/* route.
 import React, { useMemo } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 
@@ -10,6 +13,7 @@ import DetailsStep from '../steps/DetailsStep';
 import CompleteOrderStep from '../steps/completeOrderStep';
 import { useWorkflow } from '../store/workflowContext';
 
+// Top-level page component for the multi-step workflow; mounted once by App.js at /workflow/*
 const WorkflowPage = () => {
   const nav = useNavigate();
 
@@ -25,13 +29,14 @@ const WorkflowPage = () => {
   } = useWorkflow();
 
   // ---- STEP 1: Upload gating ----
+  // True when at least one file has been stored — enables the Next button in select/metadata phases
   const hasFiles = !!(manuscriptFiles && manuscriptFiles.length > 0);
 
   const isSelect = uploadPhase === 'select';
   const isReady = uploadPhase === 'ready';
   const isMeta = uploadPhase === 'metadata';
 
-  // require title + author + category + subcategory
+  // All four required metadata fields must be non-empty before the user can advance from metadata phase
   const metaComplete = useMemo(() => {
     if (!isMeta) return false;
 
@@ -46,6 +51,7 @@ const WorkflowPage = () => {
   const hideNextUpload = isReady;
   const canProceedUpload = isMeta ? metaComplete : hasFiles;
 
+  // Steps through the three upload sub-phases (select → ready → metadata) before navigating to design
   const handleUploadNext = () => {
     if (isSelect) {
       if (hasFiles) setUploadPhase('ready');
@@ -58,6 +64,7 @@ const WorkflowPage = () => {
     }
 
     if (isMeta) {
+      // Pre-mark design as analyzed so DesignStep skips the "analyzing" spinner on first visit
       setDesign({
         ...(design || {}),
         analyzed: true,
@@ -74,6 +81,7 @@ const WorkflowPage = () => {
   };
 
   // ---- STEP 2: Design mini-wizard ----
+  // Advances through typography → layout → trim → summary stages before navigating to Preview
   const handleDesignNext = () => {
     if (!design) return;
 
@@ -97,6 +105,7 @@ const WorkflowPage = () => {
   const canProceedDesign = true;
 
   // ---- STEP 4: Details gating (required fields) ----
+  // First name, last name, at least one age range, one demographic, and one channel are all required
   const canProceedDetails = useMemo(() => {
     const fn = (details?.firstName || '').trim();
     const ln = (details?.lastName || '').trim();
@@ -108,6 +117,7 @@ const WorkflowPage = () => {
   }, [details]);
 
   // ---- STEP 5: Order gating ----
+  // Requires both a selected package and a delivery email — actual payment is handled inside CompleteOrderStep
   const canProceedOrder = useMemo(() => {
     const pkg = (order?.packageId || '').trim();
     const email = (order?.deliveryEmail || '').trim();

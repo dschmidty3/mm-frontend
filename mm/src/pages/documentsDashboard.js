@@ -1,8 +1,12 @@
+// mm/src/pages/documentsDashboard.js
+// Account/documents dashboard mounted at /documents in App.js.
+// Shows a refreshable list of the user's uploaded documents with logout functionality.
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listDocuments } from '../api/listDocuments';
 import { clearAuth } from '../utils/auth';
 
+// Renders a full-page account view with a document list fetched on mount and on manual refresh.
 export default function DocumentsDashboard() {
   const nav = useNavigate();
 
@@ -10,6 +14,7 @@ export default function DocumentsDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  // Fetch the authenticated user's documents; surfaces errors to state for inline display
   async function loadDocs() {
     setLoading(true);
     setError('');
@@ -38,11 +43,13 @@ export default function DocumentsDashboard() {
     }
   }
 
+  // Fetch documents once when the component first mounts
   useEffect(() => {
     loadDocs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Clear all auth data from localStorage and redirect to the home page
   const handleLogout = () => {
     clearAuth();
     nav('/');

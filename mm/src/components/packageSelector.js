@@ -1,5 +1,9 @@
+// mm/src/components/packageSelector.js
+// Renders a three-column pricing card grid for selecting a publishing package.
+// Used inside CompleteOrderStep at the /workflow/order step.
 import React from 'react';
 
+// Package definitions — price must stay in sync with PACKAGE_PRICES in completeOrderStep.js
 const PACKAGES = [
   {
     id: 'basic',
@@ -45,12 +49,15 @@ const PACKAGES = [
   },
 ];
 
+// Small checkmark icon used in the feature bullet lists of each package card
 const Check = () => (
   <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-50 text-emerald-600 text-sm">
     ✓
   </span>
 );
 
+// Renders three package cards; the selected one gets a blue ring.
+// Props: value (active package id, e.g. 'standard'), onChange (called with new id on click).
 export default function PackageSelector({ value = 'standard', onChange }) {
   return (
     <div>

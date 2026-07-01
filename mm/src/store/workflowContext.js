@@ -1,16 +1,22 @@
 // mm/src/store/workflowContext.js
+// Global state provider for the entire book-formatting workflow.
+// Consumed by WorkflowContainer, WorkflowPage, and every step component via useWorkflow().
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { getWorkflowOptions } from '../api/options';
 
+// Context instance — null signals the hook was called outside the provider
 const WorkflowContext = createContext(null);
 
+// localStorage keys for persisting details and book meta across page reloads
 const LS_DETAILS_KEY = 'mm_workflow_details_v1';
 const LS_BOOK_KEY = 'mm_workflow_book_details_v1';
 
+// Silently falls back to `fallback` if the string is invalid JSON
 function safeJsonParse(v, fallback) {
   try { return JSON.parse(v); } catch { return fallback; }
 }
 
+// Default values for the Details step form — merged with any data already in localStorage
 const DETAILS_DEFAULTS = {
   prefix: '',
   firstName: '',
@@ -32,6 +38,7 @@ const DETAILS_DEFAULTS = {
   marketingObjectives: '',
 };
 
+// Default values for title/author/category metadata collected in the Upload step
 const BOOK_DEFAULTS = {
   title: '',
   author: '',
@@ -39,6 +46,7 @@ const BOOK_DEFAULTS = {
   subcategory: '',
 };
 
+// Top-level provider wrapping the entire app in App.js; every workflow step reads from this context
 export function WorkflowProvider({ children }) {
   // --- Upload step state ---
   const [manuscriptFiles, setManuscriptFiles] = useState([]);
@@ -87,6 +95,8 @@ export function WorkflowProvider({ children }) {
     error: null,
   });
 
+  // Fetch all dropdown option lists from the API once on mount; stores results into `options` state
+  // Triggers once (empty dep array); all seven endpoints run in parallel inside getWorkflowOptions
   useEffect(() => {
     getWorkflowOptions()
       .then((data) => setOptions({ ...data, loading: false, error: null }))
@@ -99,15 +109,19 @@ export function WorkflowProvider({ children }) {
       );
   }, []);
 
+  // Persist author/publishing details to localStorage whenever they change so the form survives page reloads
   useEffect(() => {
     localStorage.setItem(LS_DETAILS_KEY, JSON.stringify(details));
   }, [details]);
 
+  // Persist book title, author, category, and subcategory to localStorage on every change
   useEffect(() => {
     localStorage.setItem(LS_BOOK_KEY, JSON.stringify(bookDetails));
   }, [bookDetails]);
 
   // ---------- Helpers ----------
+  // Upsert a file object by id: adds if new, merges fields if already present.
+  // Used by UploadStep to update status/progress without replacing the whole array.
   const addFile = (fileObj) => {
     if (!fileObj || !fileObj.id) return;
     setManuscriptFiles((prev) => {
@@ -119,10 +133,12 @@ export function WorkflowProvider({ children }) {
     });
   };
 
+  // Remove a single file from the in-memory list by id; paired with removeWorkflowFile in UploadStep
   const removeFile = (id) => {
     setManuscriptFiles((prev) => prev.filter((f) => f.id !== id));
   };
 
+  // Memoize the entire context value so consumers only re-render when a specific slice changes
   const value = useMemo(
     () => ({
       // upload
@@ -158,6 +174,8 @@ export function WorkflowProvider({ children }) {
   return <WorkflowContext.Provider value={value}>{children}</WorkflowContext.Provider>;
 }
 
+// Custom hook for accessing workflow state; throws if called outside WorkflowProvider
+// Used by every step and the WorkflowContainer component
 export function useWorkflow() {
   const ctx = useContext(WorkflowContext);
   if (!ctx) {
