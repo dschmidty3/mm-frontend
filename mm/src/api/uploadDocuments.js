@@ -30,7 +30,6 @@ export async function uploadDocuments(file, onProgress) {
       return axios.post(url, form, {
         headers: {
           Authorization: `Bearer ${accessToken}`,
-          // do NOT set Content-Type for FormData; axios/browser will set boundary
         },
         onUploadProgress: (evt) => {
           if (!onProgress) return;

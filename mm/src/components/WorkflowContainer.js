@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { useWorkflow } from '../store/workflowContext';
 import SaveProgressPrompt from './SaveProgressPrompt';
+import { isSignedIn } from '../utils/auth';
 
 const STEPS = [
   { num: 1, label: 'Upload', route: '/workflow/start' },
@@ -77,9 +78,7 @@ const WorkflowContainer = ({
   const handleNext = () => {
     if (hideNext) return;
 
-    const isAuthenticated = false; // placeholder
-
-    if (!disableSavePrompt && !isAuthenticated && hasProgress && step === 1) {
+    if (!disableSavePrompt && !isSignedIn() && hasProgress && step === 1) {
       setShowSavePrompt(true);
       return;
     }

@@ -166,23 +166,23 @@ const UploadStep = () => {
     setError('');
     setIsSaving(true);
 
-    try {
-      for (const file of files) {
-        const id = uuidv4();
-        const baseMeta = {
-          id,
-          name: file.name,
-          size: file.size,
-          status: 'saving',
-          progress: 0,
-          file: null,
-          tag: 'Main Manuscript',
-        };
+    const failures = []; // { name, message }
 
-        // show immediately
-        upsertFile(baseMeta);
+    for (const file of files) {
+      const id = uuidv4();
+      const baseMeta = {
+        id,
+        name: file.name,
+        size: file.size,
+        status: 'saving',
+        progress: 0,
+        file: null,
+        tag: 'Main Manuscript',
+      };
 
-        // store real File blob to IndexedDB
+      upsertFile(baseMeta);
+
+      try {
         await saveWorkflowFile({
           id,
           file,
@@ -190,23 +190,26 @@ const UploadStep = () => {
           tag: baseMeta.tag,
         });
 
-        // mark ready
-        upsertFile({
-          id,
-          status: 'ready',
-          progress: 100,
-        });
+        upsertFile({ id, status: 'ready', progress: 100 });
+      } catch (e) {
+        console.error('Failed to store file:', file.name, e);
+        failures.push({ name: file.name, message: e?.message || 'unknown error' });
+        removeFile(id);
       }
-
-      // move to ready after at least one save
-      setUploadPhase('ready');
-    } catch (e) {
-      console.error(e);
-      setError('Failed to store file(s) locally. Please try again.');
-    } finally {
-      setIsSaving(false);
-      if (fileRef.current) fileRef.current.value = '';
     }
+
+    const savedCount = files.length - failures.length;
+
+    if (savedCount > 0) setUploadPhase('ready');
+
+    if (failures.length > 0) {
+      const names = failures.map((f) => `"${f.name}"`).join(', ');
+      const reason = failures[0].message;
+      setError(`Failed to store ${names}: ${reason}`);
+    }
+
+    setIsSaving(false);
+    if (fileRef.current) fileRef.current.value = '';
   };
 
   const onDrop = (e) => {

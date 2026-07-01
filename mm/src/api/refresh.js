@@ -45,7 +45,7 @@ export async function refreshTokens(refreshToken) {
  * Run an async request function; if it throws 401, refresh and retry once.
  *
  * IMPORTANT:
- * requestFn MUST fetch the token INSIDE the function (not outside),
+ * request MUST fetch the token INSIDE the function,
  * so the retry uses the new token.
  */
 export async function withAuthRetry(requestFn) {

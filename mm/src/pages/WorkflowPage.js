@@ -3,10 +3,10 @@ import React, { useMemo } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 
 import WorkflowContainer from '../components/WorkflowContainer';
-import UploadStep from '../steps/uploadStep';
+import UploadStep from '../steps/UploadStep';
 import DesignStep from '../steps/designStep';
-import PreviewStep from '../steps/previewStage';
-import DetailsStep from '../steps/detailsStep';
+import PreviewStep from '../steps/PreviewStep';
+import DetailsStep from '../steps/DetailsStep';
 import CompleteOrderStep from '../steps/completeOrderStep';
 import { useWorkflow } from '../store/workflowContext';
 

@@ -69,7 +69,6 @@ export async function listDocuments() {
           Authorization: `Bearer ${token}`,
           Accept: 'application/json',
         },
-        // keep this if your PHP expects it (you said it does)
         params: { accessToken: token },
       })
     );
