@@ -3,66 +3,101 @@ import axios from 'axios';
 const DEFAULT_API_BASE = 'https://manuscriptmagic.ai/services';
 const API_BASE = process.env.REACT_APP_API_BASE_URL || DEFAULT_API_BASE;
 
-function normalizeOptions(data) {
-  const raw = Array.isArray(data) ? data : data?.options || data?.data || [];
+// ── ID resolution ─────────────────────────────────────────────────────────────
+// The backend returns endpoint-specific PascalCase ID fields
+// (e.g. CategoryOptionId, AgeOptionId, SubcategoryOptionId).
+// We find them with a case-insensitive /OptionId$/ regex so we don't need to
+// hard-code every endpoint name.
 
-  return raw.map((x) => ({
-    id: String(x.id ?? x.Id ?? x.ID ?? ''),
-    name: String(x.name ?? x.Name ?? ''),
-    categoryId: x.categoryId != null ? String(x.categoryId) : x.CategoryId != null ? String(x.CategoryId) : '',
-  })).filter((x) => x.id && x.name);
+function resolveId(x) {
+  // Spec says "returns id and name" — try standard names first
+  if (x.id != null) return String(x.id);
+  if (x.Id != null) return String(x.Id);
+  if (x.ID != null) return String(x.ID);
+
+  const entries = Object.entries(x);
+
+  // For subcategories: prefer any *OptionId key whose prefix isn't "Category"
+  // (e.g. SubcategoryOptionId wins over CategoryOptionId)
+  const nonCat = entries.find(([k]) => /optionid$/i.test(k) && !/^category/i.test(k));
+  if (nonCat) return String(nonCat[1]);
+
+  // Fall back to any *OptionId key (covers getCategoryOptions itself)
+  const any = entries.find(([k]) => /optionid$/i.test(k));
+  if (any) return String(any[1]);
+
+  return '';
 }
+
+function resolveCategoryId(x, ownId) {
+  if (x.categoryId != null) return String(x.categoryId);
+  if (x.CategoryId != null) return String(x.CategoryId);
+  if (x.category_id != null) return String(x.category_id);
+
+  // Subcategory records carry a CategoryOptionId that points to the parent.
+  // Detect it by checking it's present AND different from the record's own id.
+  if (x.CategoryOptionId != null && String(x.CategoryOptionId) !== ownId) {
+    return String(x.CategoryOptionId);
+  }
+
+  return '';
+}
+
+function extractArray(data) {
+  if (Array.isArray(data)) return data;
+  if (!data || typeof data !== 'object') return [];
+
+  // Backend wraps results as { success: true, categoryoptions: [...] }
+  // Find the first property whose value is an array.
+  for (const val of Object.values(data)) {
+    if (Array.isArray(val)) return val;
+  }
+  return [];
+}
+
+function normalizeOptions(data) {
+  const raw = extractArray(data);
+
+  return raw
+    .map((x) => {
+      const id = resolveId(x);
+      const name = String(x.name ?? x.Name ?? '');
+      const categoryId = resolveCategoryId(x, id);
+      return { id, name, categoryId };
+    })
+    .filter((x) => x.id && x.name);
+}
+
+// ── Fetcher ───────────────────────────────────────────────────────────────────
 
 async function getOptions(endpoint) {
   const resp = await axios.get(`${API_BASE}/${endpoint}`, {
-    headers: {
-      Accept: 'application/json',
-    }
+    headers: { Accept: 'application/json' },
   });
 
-  console.log(resp.data);
+  console.log(`[options] ${endpoint} raw:`, resp.data);
 
-  return normalizeOptions(resp.data);
+  const result = normalizeOptions(resp.data);
+
+  console.log(`[options] ${endpoint} normalized (${result.length}):`, result);
+
+  return result;
 }
 
-export function getAgeOptions() {
-  return getOptions('getAgeOptions.php');
-}
+// ── Exports ───────────────────────────────────────────────────────────────────
 
-export function getCategoryOptions() {
-  return getOptions('getCategoryOptions.php');
-}
-
-export function getChannelOptions() {
-  return getOptions('getChannelOptions.php');
-}
-
-export function getDemographicOptions() {
-  return getOptions('getDemographicOptions.php');
-}
-
-export function getExperienceOptions() {
-  return getOptions('getExperienceOptions.php');
-}
-
-export function getSubcategoryOptions() {
-  return getOptions('getSubcategoryOptions.php');
-}
-
-export function getTagOptions() {
-  return getOptions('getTagOptions.php');
-}
+export function getAgeOptions()          { return getOptions('getAgeOptions.php'); }
+export function getCategoryOptions()     { return getOptions('getCategoryOptions.php'); }
+export function getChannelOptions()      { return getOptions('getChannelOptions.php'); }
+export function getDemographicOptions()  { return getOptions('getDemographicOptions.php'); }
+export function getExperienceOptions()   { return getOptions('getExperienceOptions.php'); }
+export function getSubcategoryOptions()  { return getOptions('getSubcategoryOptions.php'); }
+export function getTagOptions()          { return getOptions('getTagOptions.php'); }
 
 export async function getWorkflowOptions() {
-  const [
-    ages,
-    categories,
-    channels,
-    demographics,
-    experiences,
-    subcategories,
-    tags,
-  ] = await Promise.all([
+  const keys = ['ages', 'categories', 'channels', 'demographics', 'experiences', 'subcategories', 'tags'];
+
+  const fetchers = [
     getAgeOptions(),
     getCategoryOptions(),
     getChannelOptions(),
@@ -70,15 +105,21 @@ export async function getWorkflowOptions() {
     getExperienceOptions(),
     getSubcategoryOptions(),
     getTagOptions(),
-  ]);
+  ];
 
-  return {
-    ages,
-    categories,
-    channels,
-    demographics,
-    experiences,
-    subcategories,
-    tags,
-  };
+  const results = await Promise.allSettled(fetchers);
+
+  const output = Object.fromEntries(
+    keys.map((key, i) => {
+      const r = results[i];
+      if (r.status === 'rejected') {
+        console.warn(`[options] ${key} failed:`, r.reason?.message || r.reason);
+        return [key, []];
+      }
+      return [key, r.value];
+    })
+  );
+
+  console.log('[options] getWorkflowOptions result:', output);
+  return output;
 }

@@ -1,50 +1,6 @@
 // mm/src/steps/detailsStep.js
-// mm/src/steps/detailsStep.js
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useWorkflow } from '../store/workflowContext';
-
-const AGE_OPTIONS = [
-  'Children (0-12)',
-  'Young Adult (13-17)',
-  'New Adult (18-25)',
-  'Adult (26-64)',
-  'Senior (65+)',
-  'All Ages',
-];
-
-const DEMO_OPTIONS = [
-  'Men',
-  'Women',
-  'Non-binary/Gender diverse',
-  'Parents',
-  'Students',
-  'Professionals',
-  'Retirees',
-  'Book club members',
-  'Genre enthusiasts',
-  'First-time readers',
-  'Avid readers',
-];
-
-const CHANNELS = [
-  'Amazon KDP',
-  'IngramSpark',
-  'Apple Books',
-  'Barnes & Noble',
-  'Kobo',
-  'Draft2Digital',
-  'Independent Bookstores',
-  'Direct Sales',
-];
-
-const EXPERIENCE = [
-  'First time author',
-  'Published 1 - 3 books',
-  'Established author (4+ books)',
-  'Professional writer',
-];
-
-const ALL_AGES = 'All Ages';
 
 // ---------------- UI atoms ----------------
 
@@ -100,43 +56,49 @@ const Textarea = (props) => (
 // ---------------- component ----------------
 
 const DetailsStep = () => {
-  const { details, setDetails } = useWorkflow();
+  const { details, setDetails, options } = useWorkflow();
 
   // Ensure contributors is always an array
   const contributors = Array.isArray(details?.contributors) ? details.contributors : [];
 
-  const toggleFromArray = (key, value) => {
+  // Find the "All Ages" option ID so the mutual-exclusion logic works
+  // regardless of what the API calls it.
+  const allAgesId = useMemo(
+    () => options.ages.find((o) => o.name.toLowerCase() === 'all ages')?.id ?? null,
+    [options.ages]
+  );
+
+  // Generic array toggle — stores option IDs
+  const toggleFromArray = (key, id) => {
     const current = Array.isArray(details[key]) ? details[key] : [];
-    const exists = current.includes(value);
-    const next = exists ? current.filter((v) => v !== value) : [...current, value];
+    const exists = current.includes(id);
+    const next = exists ? current.filter((v) => v !== id) : [...current, id];
     setDetails({ ...details, [key]: next });
   };
 
-  // Special rules for ageRanges + "All Ages"
-  const toggleAge = (age) => {
+  // Age range toggle — "All Ages" is mutually exclusive with every other option
+  const toggleAge = (id) => {
     const current = Array.isArray(details.ageRanges) ? details.ageRanges : [];
 
-    if (age === ALL_AGES) {
-      setDetails({ ...details, ageRanges: [ALL_AGES] });
+    if (allAgesId && id === allAgesId) {
+      setDetails({ ...details, ageRanges: [allAgesId] });
       return;
     }
 
-    let next = current.filter((a) => a !== ALL_AGES);
-
-    const exists = next.includes(age);
-    next = exists ? next.filter((a) => a !== age) : [...next, age];
-
-    if (next.length === 0) next = [ALL_AGES];
+    let next = allAgesId ? current.filter((a) => a !== allAgesId) : [...current];
+    const exists = next.includes(id);
+    next = exists ? next.filter((a) => a !== id) : [...next, id];
+    if (next.length === 0 && allAgesId) next = [allAgesId];
 
     setDetails({ ...details, ageRanges: next });
   };
 
-  const toggleChannel = (channel) => toggleFromArray('distributionChannels', channel);
-  const toggleDemo = (demo) => toggleFromArray('demographics', demo);
+  const toggleChannel = (id) => toggleFromArray('distributionChannels', id);
+  const toggleDemo = (id) => toggleFromArray('demographics', id);
 
-  const isAgeSelected = (age) => {
+  const isAgeSelected = (id) => {
     const current = Array.isArray(details.ageRanges) ? details.ageRanges : [];
-    return current.includes(age);
+    return current.includes(id);
   };
 
   // CONTRIBUTORS: add / update / remove
@@ -316,11 +278,11 @@ const DetailsStep = () => {
             value={details.primaryLanguage}
             onChange={(e) => setDetails({ ...details, primaryLanguage: e.target.value })}
           >
-            <option>English</option>
-            <option>Spanish</option>
-            <option>French</option>
-            <option>German</option>
-            <option>Italian</option>
+            <option value="English">English</option>
+            <option value="Spanish">Spanish</option>
+            <option value="French">French</option>
+            <option value="German">German</option>
+            <option value="Italian">Italian</option>
           </Select>
         </div>
       </Section>
@@ -329,28 +291,36 @@ const DetailsStep = () => {
       <Section title="Target Audience">
         <div>
           <Label required>Age Range</Label>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {AGE_OPTIONS.map((opt) => (
-              <Pill key={opt} selected={isAgeSelected(opt)} onClick={() => toggleAge(opt)}>
-                {opt}
-              </Pill>
-            ))}
-          </div>
+          {options.loading ? (
+            <div className="mt-3 text-sm text-slate-400">Loading…</div>
+          ) : (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {options.ages.map((opt) => (
+                <Pill key={opt.id} selected={isAgeSelected(opt.id)} onClick={() => toggleAge(opt.id)}>
+                  {opt.name}
+                </Pill>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="mt-6">
           <Label required>Demographics</Label>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {DEMO_OPTIONS.map((opt) => (
-              <Pill
-                key={opt}
-                selected={Array.isArray(details.demographics) && details.demographics.includes(opt)}
-                onClick={() => toggleDemo(opt)}
-              >
-                {opt}
-              </Pill>
-            ))}
-          </div>
+          {options.loading ? (
+            <div className="mt-3 text-sm text-slate-400">Loading…</div>
+          ) : (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {options.demographics.map((opt) => (
+                <Pill
+                  key={opt.id}
+                  selected={Array.isArray(details.demographics) && details.demographics.includes(opt.id)}
+                  onClick={() => toggleDemo(opt.id)}
+                >
+                  {opt.name}
+                </Pill>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="mt-6">
@@ -368,17 +338,21 @@ const DetailsStep = () => {
       <Section title="Publishing Goals">
         <div>
           <Label required>Distribution Channels</Label>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {CHANNELS.map((c) => (
-              <Pill
-                key={c}
-                selected={Array.isArray(details.distributionChannels) && details.distributionChannels.includes(c)}
-                onClick={() => toggleChannel(c)}
-              >
-                {c}
-              </Pill>
-            ))}
-          </div>
+          {options.loading ? (
+            <div className="mt-3 text-sm text-slate-400">Loading…</div>
+          ) : (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {options.channels.map((c) => (
+                <Pill
+                  key={c.id}
+                  selected={Array.isArray(details.distributionChannels) && details.distributionChannels.includes(c.id)}
+                  onClick={() => toggleChannel(c.id)}
+                >
+                  {c.name}
+                </Pill>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="mt-6">
@@ -395,11 +369,12 @@ const DetailsStep = () => {
           <Select
             value={details.authorExperienceLevel}
             onChange={(e) => setDetails({ ...details, authorExperienceLevel: e.target.value })}
+            disabled={options.loading}
           >
             <option value="">Select your experience level</option>
-            {EXPERIENCE.map((x) => (
-              <option key={x} value={x}>
-                {x}
+            {options.experiences.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
               </option>
             ))}
           </Select>

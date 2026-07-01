@@ -1,7 +1,43 @@
 // mm/src/store/workflowContext.js
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { getWorkflowOptions } from '../api/options';
 
 const WorkflowContext = createContext(null);
+
+const LS_DETAILS_KEY = 'mm_workflow_details_v1';
+const LS_BOOK_KEY = 'mm_workflow_book_details_v1';
+
+function safeJsonParse(v, fallback) {
+  try { return JSON.parse(v); } catch { return fallback; }
+}
+
+const DETAILS_DEFAULTS = {
+  prefix: '',
+  firstName: '',
+  middleName: '',
+  lastName: '',
+  suffix: '',
+  contributors: [],
+  ageRanges: [],
+  demographics: [],
+  distributionChannels: [],
+  authorExperienceLevel: '',
+  subtitle: '',
+  description: '',
+  primaryLanguage: 'English',
+  publishingTimeline: '',
+  marketPositioning: '',
+  seriesInformation: '',
+  brandingPreferences: '',
+  marketingObjectives: '',
+};
+
+const BOOK_DEFAULTS = {
+  title: '',
+  author: '',
+  category: '',
+  subcategory: '',
+};
 
 export function WorkflowProvider({ children }) {
   // --- Upload step state ---
@@ -9,12 +45,10 @@ export function WorkflowProvider({ children }) {
   const [uploadPhase, setUploadPhase] = useState('select'); // select | ready | metadata
 
   // --- Book meta (used in upload metadata + preview title page) ---
-  const [bookDetails, setBookDetails] = useState({
-    title: '',
-    author: '', // this is what previewStage.js reads (bookDetails.author)
-    category: '',
-    subcategory: '',
-  });
+  const [bookDetails, setBookDetails] = useState(() => ({
+    ...BOOK_DEFAULTS,
+    ...safeJsonParse(localStorage.getItem(LS_BOOK_KEY), {}),
+  }));
 
   // --- Design step state ---
   const [design, setDesign] = useState({
@@ -26,27 +60,10 @@ export function WorkflowProvider({ children }) {
   });
 
   // --- Details step state ---
-  const [details, setDetails] = useState({
-    // author info in details step (separate from bookDetails.author)
-    prefix: '',
-    firstName: '',
-    middleName: '',
-    lastName: '',
-    suffix: '',
-
-    contributors: [],
-
-    ageRanges: [],
-    demographics: [],
-    distributionChannels: [],
-    publishingTimeline: '',
-    authorExperienceLevel: '',
-
-    marketPositioning: '',
-    seriesInformation: '',
-    brandingPreferences: '',
-    marketingObjectives: '',
-  });
+  const [details, setDetails] = useState(() => ({
+    ...DETAILS_DEFAULTS,
+    ...safeJsonParse(localStorage.getItem(LS_DETAILS_KEY), {}),
+  }));
 
   // --- Order/payment state ---
   const [order, setOrder] = useState({
@@ -55,6 +72,40 @@ export function WorkflowProvider({ children }) {
     paymentStatus: 'idle', // idle | processing | paid | failed
     lastCheckoutSessionId: '',
   });
+
+  // --- Dropdown options fetched from API ---
+  // Each list: [{ id, name, categoryId? }]
+  const [options, setOptions] = useState({
+    ages: [],
+    categories: [],
+    channels: [],
+    demographics: [],
+    experiences: [],
+    subcategories: [],
+    tags: [],
+    loading: true,
+    error: null,
+  });
+
+  useEffect(() => {
+    getWorkflowOptions()
+      .then((data) => setOptions({ ...data, loading: false, error: null }))
+      .catch((err) =>
+        setOptions((prev) => ({
+          ...prev,
+          loading: false,
+          error: err?.message || 'Failed to load options',
+        }))
+      );
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem(LS_DETAILS_KEY, JSON.stringify(details));
+  }, [details]);
+
+  useEffect(() => {
+    localStorage.setItem(LS_BOOK_KEY, JSON.stringify(bookDetails));
+  }, [bookDetails]);
 
   // ---------- Helpers ----------
   const addFile = (fileObj) => {
@@ -97,8 +148,11 @@ export function WorkflowProvider({ children }) {
       // order/payment
       order,
       setOrder,
+
+      // api-sourced dropdown options
+      options,
     }),
-    [manuscriptFiles, uploadPhase, bookDetails, design, details, order]
+    [manuscriptFiles, uploadPhase, bookDetails, design, details, order, options]
   );
 
   return <WorkflowContext.Provider value={value}>{children}</WorkflowContext.Provider>;

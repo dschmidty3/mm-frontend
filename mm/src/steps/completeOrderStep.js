@@ -43,6 +43,7 @@ function formatBytes(bytes) {
 
 export default function CompleteOrderStep() {
   const { bookDetails, details, design, order, setOrder } = useWorkflow();
+  // options not needed here — IDs are already stored in bookDetails/details state
 
   const signedIn = isSignedIn();
   const bookTitle = bookDetails?.title || '';
@@ -126,42 +127,61 @@ export default function CompleteOrderStep() {
   }
 
 async function uploadWorkflowFilesToBackend() {
-  const files = await loadWorkflowFiles(); // [{ id, file, name, tag, ... }]
+    const files = await loadWorkflowFiles(); // [{ id, file, name, tag, ... }]
 
-  if (!files || files.length === 0) {
-    console.warn('No files found in IndexedDB at checkout.');
-    throw new Error('No stored files found. Please go back to Upload and add your manuscript files.');
-  }
-
-  console.log('Starting backend upload...');
-  console.log(`Found ${files.length} file(s) to upload.`);
-
-  for (let i = 0; i < files.length; i++) {
-    const item = files[i];
-
-    if (!item?.file) {
-      console.error('Missing File blob for:', item?.name);
-      throw new Error(`A stored file is missing its File blob (${item?.name || item?.id}). Please re-upload.`);
+    if (!files || files.length === 0) {
+      console.warn('No files found in IndexedDB at checkout.');
+      throw new Error('No stored files found. Please go back to Upload and add your manuscript files.');
     }
 
-    console.log(`⬆️ Uploading file ${i + 1}/${files.length}:`, {
-      name: item.name,
-      size: item.size,
-      tag: item.tag,
-    });
+    console.log(`Starting backend upload — ${files.length} file(s)`);
 
-    const response = await uploadDocuments(item.file);
+    for (let i = 0; i < files.length; i++) {
+      const item = files[i];
 
-    console.log('Upload successful:', {
-      file: item.name,
-      backendResponse: response?.data,
-    });
+      if (!item?.file) {
+        console.error('Missing File blob for:', item?.name);
+        throw new Error(`A stored file is missing its File blob (${item?.name || item?.id}). Please re-upload.`);
+      }
+
+      // Build the metadata payload for this file.
+      // All *OptionId values are DB IDs stored in context (not display names).
+      // For multi-select arrays (ageRanges, demographics, distributionChannels)
+      // the backend currently expects a single ID — we send the primary selection.
+      const fields = {
+        tagOptionId:          item.tag || '',
+        categoryOptionId:     bookDetails?.category    || '',
+        subcategoryOptionId:  bookDetails?.subcategory || '',
+        ageOptionId:          (details?.ageRanges              || [])[0] || '',
+        demographicOptionId:  (details?.demographics           || [])[0] || '',
+        channelOptionId:      (details?.distributionChannels   || [])[0] || '',
+        experienceOptionId:   details?.authorExperienceLevel   || '',
+        authorPrefix:         details?.prefix      || '',
+        authorFirstName:      details?.firstName   || '',
+        authorMiddleName:     details?.middleName  || '',
+        authorLastName:       details?.lastName    || '',
+        authorSuffix:         details?.suffix      || '',
+        subtitle:             details?.subtitle    || '',
+        description:          details?.description || '',
+        primaryLanguage:      details?.primaryLanguage || '',
+      };
+
+      console.log(`Uploading file ${i + 1}/${files.length}:`, { name: item.name, size: item.size, fields });
+
+      const response = await uploadDocuments(item.file, undefined, fields);
+
+      if (!response.success) {
+        const errMsg = typeof response.error === 'object'
+          ? JSON.stringify(response.error)
+          : (response.error || `HTTP ${response.status ?? 'unknown'}`);
+        throw new Error(`Upload failed for "${item.name}": ${errMsg}`);
+      }
+
+      console.log('Upload successful:', { file: item.name, data: response.data });
+    }
+
+    console.log('All files uploaded successfully.');
   }
-
-  debugger
-
-  console.log('ALL FILES SUCCESSFULLY UPLOADED TO BACKEND.');
-}
 
 
   async function startCheckout({ packageId, amount, deliveryEmail, payload }) {

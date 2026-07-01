@@ -12,15 +12,44 @@ const API_BASE = process.env.REACT_APP_API_BASE_URL || DEFAULT_API_BASE;
  * Endpoint: uploadDocument.php
  * Expects multipart/form-data:
  *   - document: File (binary)
- *
- * Uses:
- *   - Authorization: Bearer <accessToken>
+ *   - tagOptionId, categoryOptionId, subcategoryOptionId
+ *   - ageOptionId, demographicOptionId, channelOptionId, experienceOptionId
+ *   - authorPrefix, authorFirstName, authorMiddleName, authorLastName, authorSuffix
+ *   - subtitle, description, primaryLanguage
  */
-export async function uploadDocuments(file, onProgress) {
+export async function uploadDocuments(file, onProgress, fields = {}) {
   const url = `${API_BASE}/uploadDocument.php`;
 
   const form = new FormData();
-  form.append('document', file); // actual file binary under field name "document"
+  form.append('document', file);
+
+  // Always append all metadata fields — send empty string for missing optional fields
+  // so the backend receives every key it expects (avoids PHP undefined index errors).
+  const fieldKeys = [
+    'tagOptionId',
+    'categoryOptionId',
+    'subcategoryOptionId',
+    'ageOptionId',
+    'demographicOptionId',
+    'channelOptionId',
+    'experienceOptionId',
+    'authorPrefix',
+    'authorFirstName',
+    'authorMiddleName',
+    'authorLastName',
+    'authorSuffix',
+    'subtitle',
+    'description',
+    'primaryLanguage',
+  ];
+
+  const sent = {};
+  fieldKeys.forEach((key) => {
+    const val = fields[key] ?? '';
+    form.append(key, String(val));
+    sent[key] = String(val);
+  });
+  console.log('[upload] FormData fields being sent:', sent);
 
   try {
     const response = await withAuthRetry(async () => {
@@ -33,10 +62,8 @@ export async function uploadDocuments(file, onProgress) {
         },
         onUploadProgress: (evt) => {
           if (!onProgress) return;
-
           const total = evt.total || file?.size || 0;
           if (!total) return;
-
           const pct = Math.min(100, Math.round((evt.loaded * 100) / total));
           onProgress(pct);
         },
@@ -49,6 +76,7 @@ export async function uploadDocuments(file, onProgress) {
       status: response.status,
       filename: file?.name,
       size: file?.size,
+      fields,
       data: response.data,
     });
 
@@ -59,15 +87,28 @@ export async function uploadDocuments(file, onProgress) {
     };
   } catch (err) {
     const status = err?.response?.status ?? null;
-    const backendError = err?.response?.data;
+    const backendData = err?.response?.data;
     const message = err?.message || 'Upload failed';
-    const error = backendError ?? message;
+
+    // Prefer backend error body over axios message; handle objects and empty strings
+    let error;
+    if (backendData && typeof backendData === 'object') {
+      error = backendData.error || backendData.message || JSON.stringify(backendData);
+    } else if (typeof backendData === 'string' && backendData.trim()) {
+      error = backendData.trim();
+    } else {
+      error = message;
+    }
+
+    if (status) error = `[HTTP ${status}] ${error}`;
 
     console.error('uploadDocuments failure:', {
       status,
+      backendData,
       error,
       filename: file?.name,
       size: file?.size,
+      sentFields: sent,
     });
 
     return {

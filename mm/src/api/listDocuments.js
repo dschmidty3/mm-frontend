@@ -43,7 +43,29 @@ function normalizeDocument(raw = {}) {
     size,
     uploadedAt,
     filePath,
-    raw, // keep raw for debugging (optional)
+
+    // option IDs returned by the updated endpoint
+    ageOptionId:          raw.AgeOptionId          ?? raw.ageOptionId          ?? null,
+    demographicOptionId:  raw.DemographicOptionId  ?? raw.demographicOptionId  ?? null,
+    channelOptionId:      raw.ChannelOptionId       ?? raw.channelOptionId       ?? null,
+    experienceOptionId:   raw.ExperienceOptionId   ?? raw.experienceOptionId   ?? null,
+    tagOptionId:          raw.TagOptionId           ?? raw.tagOptionId           ?? null,
+    categoryOptionId:     raw.CategoryOptionId      ?? raw.categoryOptionId      ?? null,
+    subcategoryOptionId:  raw.SubcategoryOptionId  ?? raw.subcategoryOptionId  ?? null,
+
+    // author fields
+    authorPrefix:      raw.AuthorPrefix      || raw.authorPrefix      || '',
+    authorFirstName:   raw.AuthorFirstName   || raw.authorFirstName   || '',
+    authorMiddleName:  raw.AuthorMiddleName  || raw.authorMiddleName  || '',
+    authorLastName:    raw.AuthorLastName    || raw.authorLastName    || '',
+    authorSuffix:      raw.AuthorSuffix      || raw.authorSuffix      || '',
+
+    // book metadata
+    subtitle:        raw.Subtitle        || raw.subtitle        || '',
+    description:     raw.Description     || raw.description     || '',
+    primaryLanguage: raw.PrimaryLanguage || raw.primaryLanguage || '',
+
+    raw,
   };
 }
 

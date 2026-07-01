@@ -4,46 +4,6 @@ import { v4 as uuidv4 } from 'uuid';
 import { useWorkflow } from '../store/workflowContext';
 import { saveWorkflowFile, removeWorkflowFile, loadWorkflowFiles } from '../utils/fileStore';
 
-const TAG_OPTIONS = [
-  'Main Manuscript',
-  'Book Cover',
-  'Chapter',
-  'Appendix',
-  'Bibliography',
-  'Index',
-  'Preface',
-  'Introduction',
-  'Acknowledgments',
-  'Other',
-];
-
-const CATEGORY_OPTIONS = [
-  'Fiction',
-  'Non-Fiction',
-  'Business',
-  'Self-Help',
-  'Romance',
-  'Fantasy',
-  'Science Fiction',
-  'Mystery/Thriller',
-  'Biography',
-  'History',
-  'Other',
-];
-
-const SUBCATEGORY_BY_CATEGORY = {
-  Fiction: ['Science Fiction', 'Fantasy', 'Romance', 'Mystery/Thriller', 'Literary', 'Historical', 'Other'],
-  'Non-Fiction': ['Business', 'Self-Help', 'Biography', 'History', 'Health', 'Other'],
-  Business: ['Entrepreneurship', 'Leadership', 'Marketing', 'Finance', 'Other'],
-  'Self-Help': ['Mindset', 'Productivity', 'Relationships', 'Other'],
-  Romance: ['Contemporary', 'Historical', 'Romantic Suspense', 'Other'],
-  Fantasy: ['Epic', 'Urban', 'YA', 'Other'],
-  'Science Fiction': ['Space Opera', 'Dystopian', 'Cyberpunk', 'YA', 'Other'],
-  'Mystery/Thriller': ['Crime', 'Suspense', 'Detective', 'Other'],
-  Biography: ['Memoir', 'Autobiography', 'Other'],
-  History: ['Military', 'Ancient', 'Modern', 'Other'],
-  Other: ['Other'],
-};
 
 const LS_FILES_KEY = 'mm_workflow_files_meta_v1';
 const LS_BOOK_KEY = 'mm_workflow_book_details_v1';
@@ -69,6 +29,7 @@ const UploadStep = () => {
     uploadPhase = 'select',
     bookDetails,
     setBookDetails,
+    options,
   } = useWorkflow();
 
   const [isSaving, setIsSaving] = useState(false);
@@ -77,10 +38,12 @@ const UploadStep = () => {
   const hasFiles = manuscriptFiles.length > 0;
 
   const category = bookDetails?.category || '';
+
+  // category is now an ID — filter subcategories directly by categoryId
   const subOptions = useMemo(() => {
-    const key = category && SUBCATEGORY_BY_CATEGORY[category] ? category : 'Other';
-    return SUBCATEGORY_BY_CATEGORY[key] || ['Other'];
-  }, [category]);
+    if (!category) return [];
+    return options.subcategories.filter((s) => s.categoryId === category);
+  }, [category, options.subcategories]);
 
   // ---- On mount: hydrate workflow from localStorage + IndexedDB (fileStore) ----
   useEffect(() => {
@@ -113,7 +76,7 @@ const UploadStep = () => {
             size: f.size,
             status: 'ready',
             progress: 100,
-            tag: f.tag || 'Main Manuscript',
+            tag: f.tag || '',
             file: null, // never keep File in memory/LS
           }));
 
@@ -148,7 +111,7 @@ const UploadStep = () => {
       size: f.size,
       status: f.status || 'ready',
       progress: Number.isFinite(f.progress) ? f.progress : 100,
-      tag: f.tag || 'Main Manuscript',
+      tag: f.tag || '',
       file: null,
     }));
     localStorage.setItem(LS_FILES_KEY, JSON.stringify(metaOnly));
@@ -177,7 +140,7 @@ const UploadStep = () => {
         status: 'saving',
         progress: 0,
         file: null,
-        tag: 'Main Manuscript',
+        tag: options.tags[0]?.id || '',
       };
 
       upsertFile(baseMeta);
@@ -279,11 +242,11 @@ const UploadStep = () => {
             value={f.tag || 'Main Manuscript'}
             onChange={(e) => onTagChange(f.id, e.target.value)}
             className="border border-slate-200 rounded-md px-3 py-2 text-sm bg-white"
-            disabled={isSaving}
+            disabled={isSaving || options.loading}
           >
-            {TAG_OPTIONS.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
+            {options.tags.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.name}
               </option>
             ))}
           </select>
@@ -441,12 +404,12 @@ const UploadStep = () => {
                   })
                 }
                 className="w-full border border-slate-200 rounded-md px-4 py-3 bg-white outline-none focus:ring-2 focus:ring-blue-200"
-                disabled={isSaving}
+                disabled={isSaving || options.loading}
               >
                 <option value="">Select category</option>
-                {CATEGORY_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
+                {options.categories.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.name}
                   </option>
                 ))}
               </select>
@@ -458,12 +421,12 @@ const UploadStep = () => {
                 value={bookDetails?.subcategory || ''}
                 onChange={(e) => setBookDetails?.({ ...(bookDetails || {}), subcategory: e.target.value })}
                 className="w-full border border-slate-200 rounded-md px-4 py-3 bg-white outline-none focus:ring-2 focus:ring-blue-200"
-                disabled={isSaving}
+                disabled={isSaving || options.loading || !category}
               >
                 <option value="">Select subcategory</option>
                 {subOptions.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
+                  <option key={opt.id} value={opt.id}>
+                    {opt.name}
                   </option>
                 ))}
               </select>
