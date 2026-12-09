@@ -3,13 +3,21 @@
 // Consumed by WorkflowContainer, WorkflowPage, and every step component via useWorkflow().
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { getWorkflowOptions } from '../api/options';
+import { clearWorkflowFiles } from '../utils/fileStore';
 
 // Context instance — null signals the hook was called outside the provider
 const WorkflowContext = createContext(null);
 
-// localStorage keys for persisting details and book meta across page reloads
+// localStorage keys for persisting every workflow slice across page reloads /
+// server restarts. UploadStep.js owns LS_FILES_KEY/LS_UPLOAD_PHASE_KEY (and
+// its own copy of LS_BOOK_KEY) directly — they're duplicated here only so
+// resetWorkflow() can clear them without UploadStep needing to be mounted.
 const LS_DETAILS_KEY = 'mm_workflow_details_v1';
 const LS_BOOK_KEY = 'mm_workflow_book_details_v1';
+const LS_DESIGN_KEY = 'mm_workflow_design_v1';
+const LS_ORDER_KEY = 'mm_workflow_order_v1';
+const LS_FILES_KEY = 'mm_workflow_files_meta_v1';
+const LS_UPLOAD_PHASE_KEY = 'mm_workflow_upload_phase_v1';
 
 // Silently falls back to `fallback` if the string is invalid JSON
 function safeJsonParse(v, fallback) {
@@ -46,6 +54,23 @@ const BOOK_DEFAULTS = {
   subcategory: '',
 };
 
+// Default values for the Design step
+const DESIGN_DEFAULTS = {
+  analyzed: false,
+  stage: 'typography',
+  typography: '',
+  layout: '',
+  trim: '6x9',
+};
+
+// Default values for the Order/payment step
+const ORDER_DEFAULTS = {
+  packageId: 'standard',
+  deliveryEmail: '',
+  paymentStatus: 'idle', // idle | processing | paid | failed
+  lastCheckoutSessionId: '',
+};
+
 // Top-level provider wrapping the entire app in App.js; every workflow step reads from this context
 export function WorkflowProvider({ children }) {
   // --- Upload step state ---
@@ -59,13 +84,10 @@ export function WorkflowProvider({ children }) {
   }));
 
   // --- Design step state ---
-  const [design, setDesign] = useState({
-    analyzed: false,
-    stage: 'typography',
-    typography: '',
-    layout: '',
-    trim: '6x9',
-  });
+  const [design, setDesign] = useState(() => ({
+    ...DESIGN_DEFAULTS,
+    ...safeJsonParse(localStorage.getItem(LS_DESIGN_KEY), {}),
+  }));
 
   // --- Details step state ---
   const [details, setDetails] = useState(() => ({
@@ -74,12 +96,10 @@ export function WorkflowProvider({ children }) {
   }));
 
   // --- Order/payment state ---
-  const [order, setOrder] = useState({
-    packageId: 'standard',
-    deliveryEmail: '',
-    paymentStatus: 'idle', // idle | processing | paid | failed
-    lastCheckoutSessionId: '',
-  });
+  const [order, setOrder] = useState(() => ({
+    ...ORDER_DEFAULTS,
+    ...safeJsonParse(localStorage.getItem(LS_ORDER_KEY), {}),
+  }));
 
   // --- Dropdown options fetched from API ---
   // Each list: [{ id, name, categoryId? }]
@@ -119,6 +139,19 @@ export function WorkflowProvider({ children }) {
     localStorage.setItem(LS_BOOK_KEY, JSON.stringify(bookDetails));
   }, [bookDetails]);
 
+  // Persist typography/layout/trim choices so a reload mid-Design (or after)
+  // doesn't lose them — previously only details/bookDetails survived a reload.
+  useEffect(() => {
+    localStorage.setItem(LS_DESIGN_KEY, JSON.stringify(design));
+  }, [design]);
+
+  // Persist package/delivery-email/payment status so returning from a Stripe
+  // redirect (or just refreshing the paid "Download" screen) doesn't drop
+  // back to an unpaid state.
+  useEffect(() => {
+    localStorage.setItem(LS_ORDER_KEY, JSON.stringify(order));
+  }, [order]);
+
   // ---------- Helpers ----------
   // Upsert a file object by id: adds if new, merges fields if already present.
   // Used by UploadStep to update status/progress without replacing the whole array.
@@ -136,6 +169,31 @@ export function WorkflowProvider({ children }) {
   // Remove a single file from the in-memory list by id; paired with removeWorkflowFile in UploadStep
   const removeFile = (id) => {
     setManuscriptFiles((prev) => prev.filter((f) => f.id !== id));
+  };
+
+  // Clears every trace of the current book — IndexedDB file blobs, every
+  // localStorage key, and all in-memory state — back to fresh defaults, so
+  // the next visit to Upload starts a genuinely new entry. Called explicitly
+  // ("Start a New Book" on the paid Download screen) and defensively by
+  // UploadStep if it ever mounts with a stale completed order still in state
+  // (e.g. the user navigated back instead of clicking that button).
+  const resetWorkflow = async () => {
+    try {
+      await clearWorkflowFiles();
+    } catch (e) {
+      console.warn('resetWorkflow: failed to clear stored files (continuing anyway):', e);
+    }
+
+    [LS_DETAILS_KEY, LS_BOOK_KEY, LS_DESIGN_KEY, LS_ORDER_KEY, LS_FILES_KEY, LS_UPLOAD_PHASE_KEY].forEach((key) =>
+      localStorage.removeItem(key)
+    );
+
+    setManuscriptFiles([]);
+    setUploadPhase('select');
+    setBookDetails({ ...BOOK_DEFAULTS });
+    setDesign({ ...DESIGN_DEFAULTS });
+    setDetails({ ...DETAILS_DEFAULTS });
+    setOrder({ ...ORDER_DEFAULTS });
   };
 
   // Memoize the entire context value so consumers only re-render when a specific slice changes
@@ -167,7 +225,11 @@ export function WorkflowProvider({ children }) {
 
       // api-sourced dropdown options
       options,
+
+      // full reset after a completed order, or as a stale-state safety net
+      resetWorkflow,
     }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [manuscriptFiles, uploadPhase, bookDetails, design, details, order, options]
   );
 
