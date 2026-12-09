@@ -14,6 +14,8 @@ import { getPendingCheckout, clearPendingCheckout } from '../utils/pendingChecko
 import { loadWorkflowFiles, clearWorkflowFiles } from '../utils/fileStore';
 import { uploadDocuments } from '../api/uploadDocuments';
 import { createCheckoutSession } from '../api/checkout';
+import { buildFormattedBook } from '../utils/buildFormattedBook';
+import { printFormattedBook, requestBackendConversion, downloadFormattedHtml } from '../utils/exportBook';
 
 // Package price lookup — mirrors the PACKAGES array in packageSelector.js
 const PACKAGE_PRICES = {
@@ -49,7 +51,7 @@ function formatBytes(bytes) {
 }
 
 export default function CompleteOrderStep() {
-  const { bookDetails, details, design, order, setOrder } = useWorkflow();
+  const { manuscriptFiles, bookDetails, details, design, order, setOrder } = useWorkflow();
   // options not needed here — IDs are already stored in bookDetails/details state
 
   const signedIn = isSignedIn();
@@ -224,8 +226,10 @@ async function uploadWorkflowFilesToBackend() {
       if (!checkoutUrl) throw new Error('Checkout failed: backend did not return checkoutUrl.');
 
       clearPendingCheckout();
-      await clearWorkflowFiles(); // optional
-      setStoredFiles([]);
+      // NOTE: files are intentionally kept in IndexedDB here (not cleared) —
+      // the paid "Download" view below needs them to re-run the same
+      // formatting pipeline used in PreviewStep. They're cleared once the
+      // user actually downloads their formatted files (see handleDownloadPdf).
 
       window.location.assign(checkoutUrl);
     } finally {
@@ -274,6 +278,72 @@ async function uploadWorkflowFilesToBackend() {
   const isPaid = order?.paymentStatus === 'paid';
   const payDisabled = busy || filesLoading || (storedFiles?.length || 0) === 0;
 
+  // ---------- Final download: runs the SAME formatting pipeline PreviewStep used ----------
+  const [downloadBusy, setDownloadBusy] = useState('');
+  const [downloadError, setDownloadError] = useState('');
+
+  async function runFormattingPipeline() {
+    const files = storedFiles?.length ? storedFiles : await loadWorkflowFiles();
+    return buildFormattedBook({
+      storedFiles: files,
+      manuscriptFiles,
+      bookDetails,
+      design,
+    });
+  }
+
+  async function handleDownloadPdf() {
+    setDownloadError('');
+    setDownloadBusy('pdf');
+    try {
+      const { html, css, warning } = await runFormattingPipeline();
+      if (warning && !html) throw new Error(warning);
+
+      await printFormattedBook({ html, css, title: bookTitle || 'Formatted Book' });
+
+      // Now that the final file has been produced, the locally-stored source
+      // manuscript is no longer needed.
+      await clearWorkflowFiles();
+      setStoredFiles([]);
+    } catch (e) {
+      console.error(e);
+      setDownloadError(e?.message || 'Could not generate the print-ready PDF.');
+    } finally {
+      setDownloadBusy('');
+    }
+  }
+
+  async function handleDownloadEpub() {
+    setDownloadError('');
+    setDownloadBusy('epub');
+    try {
+      const { html, css, rules, warning } = await runFormattingPipeline();
+      if (warning && !html) throw new Error(warning);
+
+      const blob = await requestBackendConversion({ html, css, rules, format: 'epub' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${(bookTitle || 'book').replace(/[^a-z0-9-_]+/gi, '_')}.epub`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (e) {
+      console.warn('EPUB backend conversion unavailable, falling back to formatted HTML:', e?.message || e);
+      // Backend EPUB rendering isn't wired up yet — fall back to the same
+      // formatted HTML the PDF path uses so the user still gets something usable.
+      try {
+        const { html, css } = await runFormattingPipeline();
+        downloadFormattedHtml({ html, css, title: bookTitle || 'Formatted Book' });
+      } catch (fallbackErr) {
+        setDownloadError(fallbackErr?.message || 'Could not generate the eBook package.');
+      }
+    } finally {
+      setDownloadBusy('');
+    }
+  }
+
   // ---------- PAID VIEW ----------
   if (isPaid) {
     return (
@@ -281,20 +351,36 @@ async function uploadWorkflowFilesToBackend() {
         <h2 className="text-2xl font-semibold text-slate-900 mb-2">Order Complete ✅</h2>
         <p className="text-slate-600">Thanks! Your payment was received. Download your formatted files below.</p>
 
+        {downloadError ? (
+          <div className="mt-4 border border-red-200 bg-red-50 rounded-xl p-4 text-sm text-red-700 text-left">
+            {downloadError}
+          </div>
+        ) : null}
+
         <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
           <div className="border rounded-lg p-5">
             <div className="font-semibold text-slate-900">Print-ready PDF</div>
             <div className="text-sm text-slate-600 mt-1">Trim size + margins + typography applied</div>
-            <button type="button" className="mt-4 px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700">
-              Download PDF
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={!!downloadBusy}
+              className="mt-4 px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {downloadBusy === 'pdf' ? 'Preparing…' : 'Download PDF'}
             </button>
           </div>
 
           <div className="border rounded-lg p-5">
             <div className="font-semibold text-slate-900">eBook Package</div>
             <div className="text-sm text-slate-600 mt-1">EPUB + cover assets</div>
-            <button type="button" className="mt-4 px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700">
-              Download EPUB
+            <button
+              type="button"
+              onClick={handleDownloadEpub}
+              disabled={!!downloadBusy}
+              className="mt-4 px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {downloadBusy === 'epub' ? 'Preparing…' : 'Download EPUB'}
             </button>
           </div>
         </div>

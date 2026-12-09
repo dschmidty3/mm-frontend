@@ -1,24 +1,27 @@
 // mm/src/steps/downloadStep.js
 // Renders the formatted file download UI after a successful payment.
 // Guards access by checking order.paymentStatus; redirects to /workflow/order if unpaid.
-import React, { useEffect } from 'react';
+// Uses the exact same formatting pipeline (utils/buildFormattedBook) as
+// PreviewStep and CompleteOrderStep's paid view, so the download always
+// matches what was previewed.
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWorkflow } from '../store/workflowContext';
+import { loadWorkflowFiles, clearWorkflowFiles } from '../utils/fileStore';
+import { buildFormattedBook } from '../utils/buildFormattedBook';
+import { printFormattedBook, requestBackendConversion, downloadFormattedHtml } from '../utils/exportBook';
 
 // Renders download buttons for the formatted PDF and EPUB outputs.
 // Used on the /workflow/download route (not currently in the WorkflowPage router but available standalone).
 export default function DownloadStep() {
   const nav = useNavigate();
-  const { order } = useWorkflow();
+  const { manuscriptFiles, bookDetails, design, order } = useWorkflow();
 
   const isPaid = order?.paymentStatus === 'paid';
+  const bookTitle = bookDetails?.title || 'Formatted Book';
 
-  // Redirect any unpaid user who lands here directly back to the order step
-  useEffect(() => {
-    if (!isPaid) {
-      nav('/workflow/order', { replace: true });
-    }
-  }, [isPaid, nav]);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
 
   if (!isPaid) {
     return (
@@ -37,27 +40,94 @@ export default function DownloadStep() {
     );
   }
 
+  async function runFormattingPipeline() {
+    const storedFiles = await loadWorkflowFiles();
+    return buildFormattedBook({ storedFiles, manuscriptFiles, bookDetails, design });
+  }
+
+  async function handleDownloadPdf() {
+    setError('');
+    setBusy('pdf');
+    try {
+      const { html, css, warning } = await runFormattingPipeline();
+      if (warning && !html) throw new Error(warning);
+      await printFormattedBook({ html, css, title: bookTitle });
+      await clearWorkflowFiles();
+    } catch (e) {
+      console.error(e);
+      setError(e?.message || 'Could not generate the print-ready PDF.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function handleDownloadEpub() {
+    setError('');
+    setBusy('epub');
+    try {
+      const { html, css, rules, warning } = await runFormattingPipeline();
+      if (warning && !html) throw new Error(warning);
+
+      try {
+        const blob = await requestBackendConversion({ html, css, rules, format: 'epub' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${bookTitle.replace(/[^a-z0-9-_]+/gi, '_')}.epub`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+      } catch (conversionErr) {
+        console.warn('EPUB backend conversion unavailable, falling back to formatted HTML:', conversionErr?.message || conversionErr);
+        downloadFormattedHtml({ html, css, title: bookTitle });
+      }
+    } catch (e) {
+      console.error(e);
+      setError(e?.message || 'Could not generate the eBook package.');
+    } finally {
+      setBusy('');
+    }
+  }
+
   return (
     <div className="text-center bg-white border border-slate-200 rounded-xl p-8">
       <h2 className="text-2xl font-semibold text-slate-900 mb-2">Download Your Files</h2>
       <p className="text-slate-600">
-        Your formatted manuscript and print-ready files will be available here after processing.
+        Your formatted manuscript and print-ready files are generated with the same
+        Amazon/KDP formatting rules used in your preview.
       </p>
+
+      {error ? (
+        <div className="mt-4 border border-red-200 bg-red-50 rounded-xl p-4 text-sm text-red-700 text-left">
+          {error}
+        </div>
+      ) : null}
 
       <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
         <div className="border rounded-lg p-5">
           <div className="font-semibold text-slate-900">Print-ready PDF</div>
           <div className="text-sm text-slate-600 mt-1">Trim size + margins + typography applied</div>
-          <button type="button" className="mt-4 px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700">
-            Download PDF
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            disabled={!!busy}
+            className="mt-4 px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            {busy === 'pdf' ? 'Preparing…' : 'Download PDF'}
           </button>
         </div>
 
         <div className="border rounded-lg p-5">
           <div className="font-semibold text-slate-900">eBook Package</div>
           <div className="text-sm text-slate-600 mt-1">EPUB + cover assets</div>
-          <button type="button" className="mt-4 px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700">
-            Download EPUB
+          <button
+            type="button"
+            onClick={handleDownloadEpub}
+            disabled={!!busy}
+            className="mt-4 px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            {busy === 'epub' ? 'Preparing…' : 'Download EPUB'}
           </button>
         </div>
       </div>

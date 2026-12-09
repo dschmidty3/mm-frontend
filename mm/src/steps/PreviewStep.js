@@ -1,329 +1,155 @@
 // mm/src/steps/PreviewStep.js
-// Step 3 of the workflow: renders a paginated two-page book spread from the uploaded manuscript.
-// Supports DOCX (via mammoth), PDF (via pdfjs-dist), TXT, and MD file types.
+// Step 3 of the workflow: live preview of the manuscript formatted against
+// Amazon/KDP rules (margins, fonts, images, cover page, table of contents).
 // Rendered inside WorkflowContainer via WorkflowPage at /workflow/preview.
-import React, { useEffect, useMemo, useState } from 'react';
-import mammoth from 'mammoth';
-import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf';
+//
+// Uses the exact same formatting pipeline (utils/buildFormattedBook +
+// utils/bookFormatter) that the final download step exports from, via a
+// self-hosted TinyMCE viewer — so what's previewed here is what gets
+// downloaded later.
+import React, { useEffect, useState } from 'react';
 
 import { useWorkflow } from '../store/workflowContext';
 import { loadWorkflowFiles } from '../utils/fileStore';
+import { buildFormattedBook } from '../utils/buildFormattedBook';
+import { printFormattedBook } from '../utils/exportBook';
+import TinyMceBookViewer from '../components/TinyMceBookViewer';
 
-// Point the pdfjs worker at a CDN-hosted script to avoid bundling it into the main chunk
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/5.7.284/pdf.worker.min.js';
-
-const SAMPLE_TEXT = `Upload a PDF, TXT, MD, or DOCX file to see a live manuscript preview here.`;
-
-// Characters per simulated page — roughly one page of 12pt prose at standard margins
-const PAGE_CHAR_LIMIT = 1200;
-
-// Extract all text from a PDF file by iterating every page via pdfjs-dist.
-// Returns a single concatenated string with double newlines between pages.
-async function extractTextFromPdf(file) {
-  const arrayBuffer = await file.arrayBuffer();
-
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-
-  let fullText = '';
-
-  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum += 1) {
-    const page = await pdf.getPage(pageNum);
-    const textContent = await page.getTextContent();
-
-    const pageText = textContent.items
-      .map((item) => item.str)
-      .join(' ')
-      .trim();
-
-    fullText += `\n\n${pageText}`;
-  }
-
-  return fullText.trim();
-}
-
-// Dispatch text extraction to the appropriate method based on file extension.
-// Returns extracted text string or '' on failure/unsupported type.
-async function extractTextFromFile(file) {
-  if (!file) return '';
-
-  const name = file.name || '';
-  const ext = name.split('.').pop()?.toLowerCase();
-
-  try {
-    if (ext === 'txt' || ext === 'md') {
-      return await file.text();
-    }
-
-    if (ext === 'docx') {
-      const arrayBuffer = await file.arrayBuffer();
-      const result = await mammoth.extractRawText({ arrayBuffer });
-      return result.value || '';
-    }
-
-    if (ext === 'pdf') {
-      return await extractTextFromPdf(file);
-    }
-
-    return '';
-  } catch (err) {
-    console.error('Preview extraction failed:', err);
-    return '';
-  }
-}
-
-// Splits the manuscript text into PAGE_CHAR_LIMIT-sized chunks and prepends a title page.
-// Returns: array of { type: 'title'|'body', title?, author?, text? } — consumed by renderPage().
-function buildPagesFromText(text, bookTitle, authorName) {
-  const cleanText = (text || '').trim() || SAMPLE_TEXT;
-
-  const chunks = [];
-
-  for (let i = 0; i < cleanText.length; i += PAGE_CHAR_LIMIT) {
-    chunks.push(cleanText.slice(i, i + PAGE_CHAR_LIMIT));
-  }
-
-  const title = bookTitle || 'Your Book Title';
-  const author = authorName || 'Author Name';
-
-  return [
-    { type: 'title', title, author },
-    ...chunks.map((chunk) => ({
-      type: 'body',
-      text: chunk,
-    })),
-  ];
-}
-
-// Renders a two-column book-spread preview with left/right page navigation.
-// Shows a design summary panel on the right with the chosen typography, layout, and trim.
+// Renders the formatted book via TinyMCE on the left, and a design summary
+// panel on the right with the chosen typography, layout, trim, and rule source.
 export default function PreviewStep() {
   const { manuscriptFiles, bookDetails, design } = useWorkflow();
 
   const [storedFiles, setStoredFiles] = useState([]);
-  const [pages, setPages] = useState([]);
-  // spreadIndex is the current two-page spread number (0-indexed); each spread = two pages
-  const [spreadIndex, setSpreadIndex] = useState(0);
+  const [formatted, setFormatted] = useState({ html: '', css: '', rules: null, selectedFile: null });
   const [loading, setLoading] = useState(true);
-  const [previewMessage, setPreviewMessage] = useState('');
+  const [message, setMessage] = useState('');
 
-  // On mount: load all file blobs from IndexedDB to have them available for text extraction
+  // On mount: load all file blobs from IndexedDB to have them available for formatting.
   useEffect(() => {
     let mounted = true;
 
-    async function loadFiles() {
-      setLoading(true);
-      setPreviewMessage('');
-
+    (async () => {
       try {
         const files = await loadWorkflowFiles();
-
-        if (!mounted) return;
-
-        setStoredFiles(files || []);
+        if (mounted) setStoredFiles(files || []);
       } catch (err) {
         console.error('Could not load workflow files:', err);
-
-        if (!mounted) return;
-
-        setStoredFiles([]);
-        setPreviewMessage('Could not load the uploaded file for preview.');
-      } finally {
-        if (mounted) setLoading(false);
+        if (mounted) {
+          setStoredFiles([]);
+          setMessage('Could not load the uploaded file for preview.');
+        }
       }
-    }
-
-    loadFiles();
+    })();
 
     return () => {
       mounted = false;
     };
   }, []);
 
-  // Choose which stored file to extract preview text from.
-  // Priority: file tagged "Main Manuscript" by id → by tag → first file in the list.
-  const selectedPreviewFile = useMemo(() => {
-    if (!storedFiles.length) return null;
-
-    const mainMeta =
-      manuscriptFiles?.find((f) => f.tag === 'Main Manuscript') ||
-      manuscriptFiles?.[0];
-
-    return (
-      storedFiles.find((f) => f.id === mainMeta?.id) ||
-      storedFiles.find((f) => f.tag === 'Main Manuscript') ||
-      storedFiles[0]
-    );
-  }, [storedFiles, manuscriptFiles]);
-
-  // Re-runs whenever the selected file or book details change; extracts text and rebuilds pages array
+  // Re-run the full formatting pipeline whenever the source file or design changes.
   useEffect(() => {
     let mounted = true;
 
-    async function buildPreview() {
-      const title = bookDetails?.title || '';
-      const author = bookDetails?.author || '';
+    (async () => {
+      setLoading(true);
+      setMessage('');
 
-      if (!selectedPreviewFile?.file) {
-        const built = buildPagesFromText('', title, author);
+      try {
+        const result = await buildFormattedBook({
+          storedFiles,
+          manuscriptFiles,
+          bookDetails,
+          design,
+        });
 
-        if (mounted) {
-          setPages(built);
-          setSpreadIndex(0);
-        }
+        if (!mounted) return;
 
-        return;
+        setFormatted(result);
+        if (result.warning) setMessage(result.warning);
+      } catch (err) {
+        console.error('Formatting pipeline failed:', err);
+        if (mounted) setMessage('Could not format the manuscript for preview.');
+      } finally {
+        if (mounted) setLoading(false);
       }
-
-      setPreviewMessage('');
-
-      const extractedText = await extractTextFromFile(selectedPreviewFile.file);
-
-      if (!extractedText) {
-        const ext = selectedPreviewFile?.name?.split('.').pop()?.toLowerCase();
-
-        if (ext === 'pdf') {
-          setPreviewMessage(
-            'This PDF loaded, but no text could be extracted. It may be a scanned/image-only PDF.'
-          );
-        } else {
-          setPreviewMessage('No readable text could be extracted from this file.');
-        }
-      }
-
-      const built = buildPagesFromText(extractedText, title, author);
-
-      if (mounted) {
-        setPages(built);
-        setSpreadIndex(0);
-      }
-    }
-
-    buildPreview();
+    })();
 
     return () => {
       mounted = false;
     };
-  }, [selectedPreviewFile, bookDetails]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storedFiles, manuscriptFiles, bookDetails, design?.trim, design?.typography, design?.layout]);
 
-  const totalSpreads = Math.max(1, Math.ceil(pages.length / 2));
-  const safeSpreadIndex = Math.min(spreadIndex, totalSpreads - 1);
+  const rules = formatted.rules;
+  const trimLabel = rules?.trimSize?.label || '6" x 9"';
+  const bodyFont = rules?.fonts?.body?.family?.split(',')[0]?.replace(/['"]/g, '') || '—';
+  const headingFont = rules?.fonts?.heading?.family?.split(',')[0]?.replace(/['"]/g, '') || '—';
+  const rulesSource = rules?.source === 'backend' ? 'Amazon KDP rules (live from backend)' : 'Amazon KDP rules (local defaults)';
 
-  const leftPage = pages[safeSpreadIndex * 2] || null;
-  const rightPage = pages[safeSpreadIndex * 2 + 1] || null;
-
-  const currentFormatLabel =
-    design?.trim === '5x8'
-      ? '5"×8" Format'
-      : design?.trim === '55x85'
-      ? '5.5"×8.5" Format'
-      : '6"×9" Format';
-
-  const typographyLabel = design?.typography || 'Hybrid';
-  const layoutLabel = design?.layout || 'Standard';
-
-  const trimLabel =
-    design?.trim === '5x8'
-      ? '5"×8"'
-      : design?.trim === '55x85'
-      ? '5.5"×8.5"'
-      : '6"×9"';
-
-  const renderPage = (page) => {
-    if (!page) return null;
-
-    if (page.type === 'title') {
-      return (
-        <div className="h-full min-h-[420px] flex flex-col items-center justify-center text-center">
-          <h2 className="text-2xl font-semibold mb-2">
-            {page.title}
-          </h2>
-          <p className="text-slate-500">by {page.author}</p>
-        </div>
-      );
-    }
-
-    return (
-      <div className="min-h-[420px] text-sm leading-relaxed text-slate-800 whitespace-pre-wrap">
-        {page.text}
-      </div>
-    );
+  const handlePrint = () => {
+    if (!formatted.html) return;
+    printFormattedBook({
+      html: formatted.html,
+      css: formatted.css,
+      title: bookDetails?.title || 'Formatted Book',
+    });
   };
 
   return (
     <div className="flex flex-col lg:flex-row gap-8">
+      {/* Left: formatted book preview */}
       <div className="flex-1">
-        <div className="mb-4 text-slate-500 text-sm">
-          Live Preview — {currentFormatLabel}
-          {loading ? <span className="ml-2 text-slate-400">Loading files…</span> : null}
+        <div className="mb-4 text-slate-500 text-sm flex items-center justify-between">
+          <span>
+            Live Preview — {trimLabel} Format
+            {loading ? <span className="ml-2 text-slate-400">Formatting…</span> : null}
+          </span>
+          <button
+            type="button"
+            onClick={handlePrint}
+            disabled={loading || !formatted.html}
+            className={`text-sm px-3 py-1.5 rounded-md border ${
+              loading || !formatted.html
+                ? 'border-slate-200 text-slate-300 cursor-not-allowed'
+                : 'border-blue-200 text-blue-600 hover:bg-blue-50'
+            }`}
+          >
+            Print / Save as PDF
+          </button>
         </div>
 
-        {previewMessage ? (
+        {message ? (
           <div className="mb-4 border border-yellow-200 bg-yellow-50 rounded-xl p-4 text-sm text-yellow-800">
-            {previewMessage}
+            {message}
           </div>
         ) : null}
 
-        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6 flex flex-col items-center">
-          <div className="w-full max-w-3xl mb-3 text-xs text-slate-500 flex items-center justify-between">
+        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+          <div className="mb-3 text-xs text-slate-500 flex items-center justify-between">
             <div>
               Preview source:{' '}
               <span className="font-medium text-slate-700">
-                {selectedPreviewFile?.name || 'Sample text'}
+                {formatted.selectedFile?.name || 'No file uploaded'}
               </span>
             </div>
-
             <div>
-              Stored files:{' '}
-              <span className="font-medium text-slate-700">
-                {storedFiles.length}
-              </span>
+              Stored files: <span className="font-medium text-slate-700">{storedFiles?.length || 0}</span>
             </div>
           </div>
 
-          <div className="flex w-full max-w-3xl bg-white shadow-md rounded-xl overflow-hidden">
-            <div className="flex-1 border-r border-slate-200 px-6 py-8">
-              {renderPage(leftPage)}
-            </div>
-
-            <div className="flex-1 px-6 py-8">
-              {renderPage(rightPage)}
-            </div>
-          </div>
-
-          <div className="mt-4 flex items-center justify-between w-full max-w-3xl">
-            <button
-              type="button"
-              onClick={() => setSpreadIndex((idx) => Math.max(0, idx - 1))}
-              disabled={safeSpreadIndex === 0}
-              className={`text-sm px-3 py-1 rounded ${
-                safeSpreadIndex === 0
-                  ? 'text-slate-300 cursor-not-allowed'
-                  : 'text-blue-600 hover:bg-blue-50'
-              }`}
-            >
-              ‹ Previous
-            </button>
-
-            <div className="text-xs text-slate-500">
-              Page spread {safeSpreadIndex + 1} of {totalSpreads}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setSpreadIndex((idx) => Math.min(totalSpreads - 1, idx + 1))}
-              disabled={safeSpreadIndex === totalSpreads - 1}
-              className={`text-sm px-3 py-1 rounded ${
-                safeSpreadIndex === totalSpreads - 1
-                  ? 'text-slate-300 cursor-not-allowed'
-                  : 'text-blue-600 hover:bg-blue-50'
-              }`}
-            >
-              Next ›
-            </button>
+          <div className="bg-white shadow-md rounded-xl overflow-hidden">
+            <TinyMceBookViewer
+              html={formatted.html}
+              contentStyle={formatted.css}
+              readOnly
+              minHeight={640}
+            />
           </div>
         </div>
       </div>
 
+      {/* Right: design + formatting summary */}
       <div className="w-full lg:w-80">
         <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
           <h3 className="text-lg font-semibold mb-4 text-slate-900">Your Design</h3>
@@ -331,20 +157,59 @@ export default function PreviewStep() {
           <dl className="space-y-3 text-sm">
             <div>
               <dt className="text-slate-500">Typography</dt>
-              <dd className="font-medium text-slate-900">{typographyLabel}</dd>
+              <dd className="font-medium text-slate-900 capitalize">{design?.typography || 'Hybrid'}</dd>
             </div>
 
             <div>
               <dt className="text-slate-500">Layout</dt>
-              <dd className="font-medium text-slate-900">{layoutLabel}</dd>
+              <dd className="font-medium text-slate-900 capitalize">{design?.layout || 'Standard'}</dd>
             </div>
 
             <div>
               <dt className="text-slate-500">Trim</dt>
               <dd className="font-medium text-slate-900">{trimLabel}</dd>
             </div>
+
+            <div>
+              <dt className="text-slate-500">Body Font</dt>
+              <dd className="font-medium text-slate-900">{bodyFont}</dd>
+            </div>
+
+            <div>
+              <dt className="text-slate-500">Heading Font</dt>
+              <dd className="font-medium text-slate-900">{headingFont}</dd>
+            </div>
+
+            {rules?.margins ? (
+              <div>
+                <dt className="text-slate-500">Margins (in)</dt>
+                <dd className="font-medium text-slate-900">
+                  T {rules.margins.topIn} · B {rules.margins.bottomIn} · In {rules.margins.insideIn} · Out {rules.margins.outsideIn}
+                </dd>
+                <dd className="text-xs text-slate-500 mt-0.5">
+                  Gutter margin set for KDP's {rules.margins.pageCountTier || '24–150 pages'} tier
+                  {formatted.pageCountEstimate ? ` (~${formatted.pageCountEstimate} estimated pages)` : ''}.
+                </dd>
+              </div>
+            ) : null}
           </dl>
+
+          <p className="mt-4 text-xs text-slate-500">{rulesSource}</p>
+
+          <p className="mt-4 text-xs text-slate-500">
+            Tip: go back to the Design step to change typography, layout, or trim — this preview updates automatically.
+          </p>
         </div>
+
+        {(formatted.imageWarnings?.length > 0 || formatted.ruleWarnings?.length > 0) ? (
+          <div className="mt-4 bg-white rounded-2xl shadow-sm border border-amber-200 p-6">
+            <h3 className="text-sm font-semibold mb-3 text-amber-800">Formatting Warnings</h3>
+            <ul className="space-y-2 text-xs text-amber-800 list-disc list-inside">
+              {formatted.ruleWarnings?.map((w, i) => <li key={`rule-${i}`}>{w}</li>)}
+              {formatted.imageWarnings?.map((w, i) => <li key={`img-${i}`}>{w.message}</li>)}
+            </ul>
+          </div>
+        ) : null}
       </div>
     </div>
   );
