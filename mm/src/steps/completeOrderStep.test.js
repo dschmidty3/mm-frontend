@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import CompleteOrderStep from './completeOrderStep';
 import { WorkflowProvider, useWorkflow } from '../store/workflowContext';
@@ -32,6 +32,11 @@ function Seed({ order, bookDetails, children }) {
   return children;
 }
 
+function LocationProbe() {
+  const loc = useLocation();
+  return <div data-testid="loc">{loc.pathname}</div>;
+}
+
 function renderStep({ order, bookDetails } = {}) {
   return render(
     <MemoryRouter>
@@ -40,6 +45,7 @@ function renderStep({ order, bookDetails } = {}) {
           <CompleteOrderStep />
         </Seed>
       </WorkflowProvider>
+      <LocationProbe />
     </MemoryRouter>
   );
 }
@@ -48,6 +54,9 @@ const FILES = [{ id: 'f1', name: 'book.docx', size: 2048, tag: 'Main Manuscript'
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // design/order now persist to localStorage (workflowContext.js) — clear it
+  // so one test's seeded order/design state can't leak into the next.
+  localStorage.clear();
   getWorkflowOptions.mockResolvedValue({
     ages: [], categories: [], channels: [], demographics: [], experiences: [], subcategories: [], tags: [],
   });
@@ -154,7 +163,7 @@ describe('CompleteOrderStep — paid', () => {
     expect(screen.getByText('Download EPUB')).toBeInTheDocument();
   });
 
-  it('Download PDF runs the formatting pipeline, prints, and clears stored files', async () => {
+  it('Download PDF runs the formatting pipeline and prints', async () => {
     renderStep({ order: { paymentStatus: 'paid' }, bookDetails: { title: 'My Book' } });
     await screen.findByText('Order Complete ✅');
 
@@ -164,7 +173,18 @@ describe('CompleteOrderStep — paid', () => {
     await waitFor(() => expect(printFormattedBook).toHaveBeenCalledWith(
       expect.objectContaining({ html: '<h1>Book</h1>', css: '@page{}', title: 'My Book' })
     ));
-    await waitFor(() => expect(clearWorkflowFiles).toHaveBeenCalled());
+  });
+
+  it('does NOT clear stored files after a PDF download, so EPUB can still be downloaded from the same order', async () => {
+    renderStep({ order: { paymentStatus: 'paid' } });
+    await screen.findByText('Order Complete ✅');
+
+    userEvent.click(screen.getByText('Download PDF'));
+    await waitFor(() => expect(printFormattedBook).toHaveBeenCalled());
+    expect(clearWorkflowFiles).not.toHaveBeenCalled();
+
+    userEvent.click(screen.getByText('Download EPUB'));
+    await waitFor(() => expect(requestBackendConversion).toHaveBeenCalled());
   });
 
   it('Download EPUB calls requestBackendConversion with the assembled book', async () => {
@@ -199,5 +219,15 @@ describe('CompleteOrderStep — paid', () => {
     userEvent.click(screen.getByText('Download PDF'));
 
     expect(await screen.findByText(/extraction failed/i)).toBeInTheDocument();
+  });
+
+  it('"Start a New Book" clears stored files and navigates to /workflow/start', async () => {
+    renderStep({ order: { paymentStatus: 'paid' }, bookDetails: { title: 'My Book' } });
+    await screen.findByText('Order Complete ✅');
+
+    userEvent.click(screen.getByText('Start a New Book'));
+
+    await waitFor(() => expect(clearWorkflowFiles).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/workflow/start'));
   });
 });

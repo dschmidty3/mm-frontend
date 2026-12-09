@@ -3,6 +3,7 @@
 // Uploads all IndexedDB files to the backend, then redirects to the Stripe checkout URL.
 // Rendered inside WorkflowContainer via WorkflowPage at /workflow/order.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useWorkflow } from '../store/workflowContext';
 
 import PackageSelector from '../components/packageSelector';
@@ -11,7 +12,7 @@ import PaymentDelivery from '../components/paymentDelivery';
 
 import { isSignedIn, getUserEmail } from '../utils/auth';
 import { getPendingCheckout, clearPendingCheckout } from '../utils/pendingCheckout';
-import { loadWorkflowFiles, clearWorkflowFiles } from '../utils/fileStore';
+import { loadWorkflowFiles } from '../utils/fileStore';
 import { uploadDocuments } from '../api/uploadDocuments';
 import { createCheckoutSession } from '../api/checkout';
 import { buildFormattedBook } from '../utils/buildFormattedBook';
@@ -51,7 +52,8 @@ function formatBytes(bytes) {
 }
 
 export default function CompleteOrderStep() {
-  const { manuscriptFiles, bookDetails, details, design, order, setOrder } = useWorkflow();
+  const nav = useNavigate();
+  const { manuscriptFiles, bookDetails, details, design, order, setOrder, resetWorkflow } = useWorkflow();
   // options not needed here — IDs are already stored in bookDetails/details state
 
   const signedIn = isSignedIn();
@@ -300,11 +302,10 @@ async function uploadWorkflowFilesToBackend() {
       if (warning && !html) throw new Error(warning);
 
       await printFormattedBook({ html, css, title: bookTitle || 'Formatted Book' });
-
-      // Now that the final file has been produced, the locally-stored source
-      // manuscript is no longer needed.
-      await clearWorkflowFiles();
-      setStoredFiles([]);
+      // NOTE: the source manuscript is deliberately NOT cleared here — the
+      // user may still want to download the EPUB too, which needs the same
+      // stored file. Everything is cleared together via handleStartNewBook
+      // once the user is actually done with this order.
     } catch (e) {
       console.error(e);
       setDownloadError(e?.message || 'Could not generate the print-ready PDF.');
@@ -342,6 +343,13 @@ async function uploadWorkflowFilesToBackend() {
     } finally {
       setDownloadBusy('');
     }
+  }
+
+  // Clears the whole workflow (files + all state) and routes to a fresh
+  // Upload step — the explicit "I'm done with this book" action.
+  async function handleStartNewBook() {
+    await resetWorkflow();
+    nav('/workflow/start');
   }
 
   // ---------- PAID VIEW ----------
@@ -388,6 +396,17 @@ async function uploadWorkflowFilesToBackend() {
         <div className="mt-8 text-xs text-slate-500">
           Package: <span className="font-semibold">{pkgId}</span> • Total Paid:{' '}
           <span className="font-semibold">${total}</span>
+        </div>
+
+        <div className="mt-8 pt-6 border-t border-slate-100">
+          <p className="text-sm text-slate-500 mb-3">Done downloading? Start a new book from scratch.</p>
+          <button
+            type="button"
+            onClick={handleStartNewBook}
+            className="px-5 py-2 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+          >
+            Start a New Book
+          </button>
         </div>
       </div>
     );

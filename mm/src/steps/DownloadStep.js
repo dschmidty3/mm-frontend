@@ -7,7 +7,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWorkflow } from '../store/workflowContext';
-import { loadWorkflowFiles, clearWorkflowFiles } from '../utils/fileStore';
+import { loadWorkflowFiles } from '../utils/fileStore';
 import { buildFormattedBook } from '../utils/buildFormattedBook';
 import { printFormattedBook, requestBackendConversion, downloadFormattedHtml } from '../utils/exportBook';
 
@@ -15,7 +15,7 @@ import { printFormattedBook, requestBackendConversion, downloadFormattedHtml } f
 // Used on the /workflow/download route (not currently in the WorkflowPage router but available standalone).
 export default function DownloadStep() {
   const nav = useNavigate();
-  const { manuscriptFiles, bookDetails, design, order } = useWorkflow();
+  const { manuscriptFiles, bookDetails, design, order, resetWorkflow } = useWorkflow();
 
   const isPaid = order?.paymentStatus === 'paid';
   const bookTitle = bookDetails?.title || 'Formatted Book';
@@ -52,7 +52,10 @@ export default function DownloadStep() {
       const { html, css, warning } = await runFormattingPipeline();
       if (warning && !html) throw new Error(warning);
       await printFormattedBook({ html, css, title: bookTitle });
-      await clearWorkflowFiles();
+      // NOTE: the source manuscript is deliberately NOT cleared here — the
+      // user may still want to download the EPUB too, which needs the same
+      // stored file. Everything is cleared together via handleStartNewBook
+      // once the user is actually done with this order.
     } catch (e) {
       console.error(e);
       setError(e?.message || 'Could not generate the print-ready PDF.');
@@ -88,6 +91,11 @@ export default function DownloadStep() {
     } finally {
       setBusy('');
     }
+  }
+
+  async function handleStartNewBook() {
+    await resetWorkflow();
+    nav('/workflow/start');
   }
 
   return (
@@ -130,6 +138,17 @@ export default function DownloadStep() {
             {busy === 'epub' ? 'Preparing…' : 'Download EPUB'}
           </button>
         </div>
+      </div>
+
+      <div className="mt-8 pt-6 border-t border-slate-100">
+        <p className="text-sm text-slate-500 mb-3">Done downloading? Start a new book from scratch.</p>
+        <button
+          type="button"
+          onClick={handleStartNewBook}
+          className="px-5 py-2 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+        >
+          Start a New Book
+        </button>
       </div>
     </div>
   );
