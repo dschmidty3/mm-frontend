@@ -39,6 +39,9 @@ function renderPreviewStep(bookDetails = { title: 'My Book', author: 'Jane Doe' 
 beforeEach(() => {
   jest.clearAllMocks();
   tinymce.__reset();
+  // design/order now persist to localStorage (workflowContext.js) — clear it
+  // so one test's seeded design state can't leak into the next.
+  localStorage.clear();
   getWorkflowOptions.mockResolvedValue({
     ages: [], categories: [], channels: [], demographics: [], experiences: [], subcategories: [], tags: [],
   });

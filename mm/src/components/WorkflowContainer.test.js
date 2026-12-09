@@ -39,6 +39,9 @@ function renderContainer(props = {}, { route = '/workflow/start', withLocationDi
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // design/order now persist to localStorage (workflowContext.js) — clear it
+  // so one test's progress/paid-order state can't leak into the next.
+  localStorage.clear();
   isSignedIn.mockReturnValue(true);
   getWorkflowOptions.mockResolvedValue({
     ages: [], categories: [], channels: [], demographics: [], experiences: [], subcategories: [], tags: [],

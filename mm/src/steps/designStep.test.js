@@ -11,6 +11,9 @@ jest.mock('../api/options');
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
+  // design/order now persist to localStorage (workflowContext.js) — clear it
+  // so one test's seeded design state can't leak into the next.
+  localStorage.clear();
   getWorkflowOptions.mockResolvedValue({
     ages: [], categories: [], channels: [], demographics: [], experiences: [], subcategories: [], tags: [],
   });

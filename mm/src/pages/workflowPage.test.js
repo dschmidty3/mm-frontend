@@ -42,6 +42,9 @@ function renderWorkflow(initialPath = '/workflow/start') {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // design/order now persist to localStorage (workflowContext.js) — clear it
+  // so state from one test can't leak into the next via a stale lazy init.
+  localStorage.clear();
   getWorkflowOptions.mockResolvedValue(OPTIONS);
   loadWorkflowFiles.mockResolvedValue([]);
   saveWorkflowFile.mockResolvedValue(undefined);
