@@ -33,10 +33,16 @@ const UploadStep = () => {
     bookDetails,
     setBookDetails,
     options,
+    order,
+    resetWorkflow,
   } = useWorkflow();
 
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
+  // Gates the "persist phase" effect below until the hydration effect's
+  // restored value has actually committed — see the long comment on that
+  // effect for why this has to be state (re-render-gated) and not a ref.
+  const [isHydrated, setIsHydrated] = useState(false);
 
   const hasFiles = manuscriptFiles.length > 0;
 
@@ -52,6 +58,22 @@ const UploadStep = () => {
   // On mount: restore previously entered data from both localStorage (fast) and IndexedDB (authoritative).
   // Two-phase hydration: LS provides immediate render data; IDB overwrites with real file blobs.
   useEffect(() => {
+    // Safety net: if a previous book was already paid for (e.g. the user hit
+    // the browser back button from the paid Download screen instead of
+    // clicking "Start a New Book"), don't resurrect its stale data here —
+    // wipe it and start genuinely fresh. `order` already reflects localStorage
+    // at this point (hydrated synchronously by the provider on first render),
+    // so this check can't race with the hydration below.
+    if (order?.paymentStatus === 'paid') {
+      resetWorkflow();
+      // Still unblock the persist-phase effect below — resetWorkflow already
+      // put uploadPhase back to 'select', but without this, isHydrated would
+      // stay false for the rest of the session and phase changes made AFTER
+      // this reset would silently never get persisted.
+      setIsHydrated(true);
+      return;
+    }
+
     // hydrate bookDetails
     const savedBook = safeJsonParse(localStorage.getItem(LS_BOOK_KEY), null);
     if (savedBook && typeof savedBook === 'object') {
@@ -70,12 +92,17 @@ const UploadStep = () => {
       setManuscriptFiles(savedMeta);
     }
 
+    // Let the "persist phase" effect below start writing now that the
+    // restored value above is queued (see its comment for why this has to
+    // happen via setState, not a ref, to actually close the race).
+    setIsHydrated(true);
+
     // hydrate from IndexedDB (real source of truth)
     (async () => {
       try {
         const idbFiles = await loadWorkflowFiles();
         if (Array.isArray(idbFiles) && idbFiles.length > 0) {
-          const hydrated = idbFiles.map((f) => ({
+          const hydratedFiles = idbFiles.map((f) => ({
             id: f.id,
             name: f.name,
             size: f.size,
@@ -85,8 +112,8 @@ const UploadStep = () => {
             file: null, // never keep File in memory/LS
           }));
 
-          setManuscriptFiles(hydrated);
-          localStorage.setItem(LS_FILES_KEY, JSON.stringify(hydrated));
+          setManuscriptFiles(hydratedFiles);
+          localStorage.setItem(LS_FILES_KEY, JSON.stringify(hydratedFiles));
 
           // if user has files stored, ensure they aren't stuck on select
           setUploadPhase((p) => (p === 'select' ? 'ready' : p));
@@ -98,10 +125,21 @@ const UploadStep = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Write the current upload phase to localStorage every time it changes
+  // Write the current upload phase to localStorage whenever it changes —
+  // but ONLY once hydration has actually committed. Without the isHydrated
+  // guard, this effect runs in the SAME pre-render effects burst as the
+  // hydration effect above (both fire before React commits either one's
+  // queued setState), so it would see uploadPhase still at its pre-hydration
+  // default ('select') and immediately stomp the just-restored value back
+  // to 'select' in storage — corrupting it before the user ever sees it,
+  // so the NEXT reload loses their real phase. `isHydrated` is state (not a
+  // ref) specifically because state closures stay consistent across React
+  // StrictMode's same-burst double-invoke of this effect, whereas a ref
+  // flip would be visible to both passes and wouldn't close the race.
   useEffect(() => {
+    if (!isHydrated) return;
     localStorage.setItem(LS_UPLOAD_PHASE_KEY, uploadPhase);
-  }, [uploadPhase]);
+  }, [isHydrated, uploadPhase]);
 
   // Keep book details in localStorage in sync with context state
   useEffect(() => {

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import UploadStep from './UploadStep';
 import { WorkflowProvider } from '../store/workflowContext';
 import { getWorkflowOptions } from '../api/options';
-import { saveWorkflowFile, removeWorkflowFile, loadWorkflowFiles } from '../utils/fileStore';
+import { saveWorkflowFile, removeWorkflowFile, loadWorkflowFiles, clearWorkflowFiles } from '../utils/fileStore';
 
 jest.mock('../api/options');
 jest.mock('../utils/fileStore');
@@ -37,6 +37,7 @@ beforeEach(() => {
   loadWorkflowFiles.mockResolvedValue([]);
   saveWorkflowFile.mockResolvedValue(undefined);
   removeWorkflowFile.mockResolvedValue(undefined);
+  clearWorkflowFiles.mockResolvedValue(undefined);
 });
 
 describe('UploadStep — select phase', () => {
@@ -161,5 +162,55 @@ describe('UploadStep — metadata phase', () => {
     expect(screen.getByText('Organize Your Files')).toBeInTheDocument();
     expect(screen.getByText('Main Manuscript')).toBeInTheDocument();
     expect(screen.getByText('Book Cover')).toBeInTheDocument();
+  });
+});
+
+describe('UploadStep — stale completed-order safety net', () => {
+  it('wipes a leftover paid order instead of hydrating its stale data', async () => {
+    // Simulates a user hitting the browser back button from the paid
+    // Download screen (instead of clicking "Start a New Book") straight
+    // back to Upload — order.paymentStatus is already "paid" by the time
+    // UploadStep mounts (hydrated synchronously by the provider).
+    localStorage.setItem('mm_workflow_order_v1', JSON.stringify({ paymentStatus: 'paid', packageId: 'premium' }));
+    localStorage.setItem(
+      'mm_workflow_book_details_v1',
+      JSON.stringify({ title: 'Old Finished Book', author: 'Old Author', category: '', subcategory: '' })
+    );
+    localStorage.setItem('mm_workflow_upload_phase_v1', 'metadata');
+    loadWorkflowFiles.mockResolvedValue([{ id: 'old1', name: 'old-manuscript.docx', tag: 'Main Manuscript' }]);
+
+    renderUploadStep();
+
+    // Lands on a genuinely fresh select phase, not the stale metadata phase
+    // or stale book title — and the old file is never hydrated into view.
+    await waitFor(() => expect(screen.getByText('Upload Your Book Files')).toBeInTheDocument());
+    expect(screen.queryByText('Old Finished Book')).not.toBeInTheDocument();
+    expect(screen.queryByText('old-manuscript.docx')).not.toBeInTheDocument();
+
+    await waitFor(() => expect(clearWorkflowFiles).toHaveBeenCalled());
+    expect(localStorage.getItem('mm_workflow_upload_phase_v1')).toBeNull();
+    // mm_workflow_order_v1 itself goes through remove-then-rewrite-via-effect
+    // (setOrder(DEFAULTS) triggers workflowContext's own persistence effect
+    // on its next render) — wait for that rewrite rather than racing it.
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem('mm_workflow_order_v1') || '{}').paymentStatus).toBe('idle')
+    );
+  });
+
+  it('hydrates normally (book title survives) when there is no stale paid order', async () => {
+    localStorage.setItem(
+      'mm_workflow_book_details_v1',
+      JSON.stringify({ title: 'In Progress Book', author: '', category: '', subcategory: '' })
+    );
+
+    renderUploadStep();
+
+    const input = document.querySelector('input[type="file"]');
+    await userEvent.upload(input, makeFile('book.txt'));
+    await waitFor(() => screen.getByText('Start AI Analysis →'));
+    userEvent.click(screen.getByText('Start AI Analysis →'));
+
+    await waitFor(() => expect(screen.getByDisplayValue('In Progress Book')).toBeInTheDocument());
+    expect(clearWorkflowFiles).not.toHaveBeenCalled();
   });
 });
