@@ -5,7 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { listDocuments } from '../api/listDocuments';
-import { uploadDocument } from '../api/uploadDocuments';
+import { uploadDocuments } from '../api/uploadDocuments';
 import { withAuthRetry } from '../api/refresh';
 
 const ACCESS_KEY = 'mm_accessToken';
@@ -76,7 +76,7 @@ export default function DocumentsPage() {
     setProgress(0);
 
     try {
-      await withAuthRetry(() => uploadDocument(file, setProgress));
+      await withAuthRetry(() => uploadDocuments(file, setProgress));
       await loadDocs();
     } catch (e) {
       console.error(e);
