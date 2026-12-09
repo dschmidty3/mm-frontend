@@ -33,6 +33,17 @@
       "react-app/jest"
     ]
   },
+  "jest": {
+    "moduleNameMapper": {
+      "^react-router-dom$": "<rootDir>/node_modules/react-router-dom/dist/index.js",
+      "^react-router$": "<rootDir>/node_modules/react-router/dist/development/index.js",
+      "^react-router/dom$": "<rootDir>/node_modules/react-router/dist/development/dom-export.js",
+      "^axios$": "<rootDir>/node_modules/axios/dist/browser/axios.cjs",
+      "^pdfjs-dist$": "<rootDir>/src/__mocks__/pdfjs-dist.js",
+      "^uuid$": "<rootDir>/src/__mocks__/uuid.js",
+      "^tinymce$": "<rootDir>/src/__mocks__/tinymce.js"
+    }
+  },
   "browserslist": {
     "production": [
       ">0.2%",
@@ -47,6 +58,7 @@
   },
   "devDependencies": {
     "autoprefixer": "^10.4.22",
+    "fake-indexeddb": "^6.2.9",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.18"
   }
