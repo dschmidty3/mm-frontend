@@ -1,7 +1,7 @@
 // mm/src/store/workflowContext.js
 // Global state provider for the entire book-formatting workflow.
 // Consumed by WorkflowContainer, WorkflowPage, and every step component via useWorkflow().
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { getWorkflowOptions } from '../api/options';
 import { clearWorkflowFiles } from '../utils/fileStore';
 
@@ -18,6 +18,15 @@ const LS_DESIGN_KEY = 'mm_workflow_design_v1';
 const LS_ORDER_KEY = 'mm_workflow_order_v1';
 const LS_FILES_KEY = 'mm_workflow_files_meta_v1';
 const LS_UPLOAD_PHASE_KEY = 'mm_workflow_upload_phase_v1';
+
+// Stamped on every meaningful state change below; compared against on the
+// next app load to detect a session nobody came back to.
+const LS_LAST_ACTIVE_KEY = 'mm_workflow_last_active_v1';
+
+// A session untouched longer than this is treated as abandoned — the next
+// visit (even mid-step) starts a genuinely fresh entry instead of resuming
+// long-forgotten input, the same way a production app expires a stale draft.
+const SESSION_MAX_IDLE_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 // Silently falls back to `fallback` if the string is invalid JSON
 function safeJsonParse(v, fallback) {
@@ -73,6 +82,34 @@ const ORDER_DEFAULTS = {
 
 // Top-level provider wrapping the entire app in App.js; every workflow step reads from this context
 export function WorkflowProvider({ children }) {
+  // Detect — and wipe — an abandoned session BEFORE any lazy useState
+  // initializer below reads localStorage, so a long-idle visit starts clean
+  // instead of briefly flashing stale data. Guarded by a ref (not a plain
+  // variable) so it only runs once per mount: the ref persists across both
+  // of StrictMode's same-commit render passes, so the wipe can't double-fire
+  // or be skipped on the pass that actually gets committed.
+  const staleCheckRef = useRef(false);
+  const wasSessionStaleRef = useRef(false);
+  if (!staleCheckRef.current) {
+    staleCheckRef.current = true;
+    const lastActive = Number(localStorage.getItem(LS_LAST_ACTIVE_KEY) || 0);
+    if (lastActive && Date.now() - lastActive > SESSION_MAX_IDLE_MS) {
+      wasSessionStaleRef.current = true;
+      [LS_DETAILS_KEY, LS_BOOK_KEY, LS_DESIGN_KEY, LS_ORDER_KEY, LS_FILES_KEY, LS_UPLOAD_PHASE_KEY].forEach((key) =>
+        localStorage.removeItem(key)
+      );
+      // The stored File blobs live in IndexedDB, which has no synchronous
+      // API — kick the clear off immediately (rather than waiting for an
+      // effect) so it has the best chance of finishing before any step's own
+      // mount effect reads IndexedDB. UploadStep/CompleteOrderStep also skip
+      // that read outright when wasSessionStale is true, so this is a
+      // best-effort head start, not the only thing closing the race.
+      clearWorkflowFiles().catch(() => {});
+    }
+    localStorage.setItem(LS_LAST_ACTIVE_KEY, String(Date.now()));
+  }
+  const wasSessionStale = wasSessionStaleRef.current;
+
   // --- Upload step state ---
   const [manuscriptFiles, setManuscriptFiles] = useState([]);
   const [uploadPhase, setUploadPhase] = useState('select'); // select | ready | metadata
@@ -132,17 +169,20 @@ export function WorkflowProvider({ children }) {
   // Persist author/publishing details to localStorage whenever they change so the form survives page reloads
   useEffect(() => {
     localStorage.setItem(LS_DETAILS_KEY, JSON.stringify(details));
+    localStorage.setItem(LS_LAST_ACTIVE_KEY, String(Date.now()));
   }, [details]);
 
   // Persist book title, author, category, and subcategory to localStorage on every change
   useEffect(() => {
     localStorage.setItem(LS_BOOK_KEY, JSON.stringify(bookDetails));
+    localStorage.setItem(LS_LAST_ACTIVE_KEY, String(Date.now()));
   }, [bookDetails]);
 
   // Persist typography/layout/trim choices so a reload mid-Design (or after)
   // doesn't lose them — previously only details/bookDetails survived a reload.
   useEffect(() => {
     localStorage.setItem(LS_DESIGN_KEY, JSON.stringify(design));
+    localStorage.setItem(LS_LAST_ACTIVE_KEY, String(Date.now()));
   }, [design]);
 
   // Persist package/delivery-email/payment status so returning from a Stripe
@@ -150,6 +190,7 @@ export function WorkflowProvider({ children }) {
   // back to an unpaid state.
   useEffect(() => {
     localStorage.setItem(LS_ORDER_KEY, JSON.stringify(order));
+    localStorage.setItem(LS_LAST_ACTIVE_KEY, String(Date.now()));
   }, [order]);
 
   // ---------- Helpers ----------
@@ -228,6 +269,11 @@ export function WorkflowProvider({ children }) {
 
       // full reset after a completed order, or as a stale-state safety net
       resetWorkflow,
+
+      // true for the lifetime of this mount if the session was idle-expired
+      // on load — steps use it to skip trusting IndexedDB reads that might
+      // still race the clearWorkflowFiles() call fired above.
+      wasSessionStale,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [manuscriptFiles, uploadPhase, bookDetails, design, details, order, options]

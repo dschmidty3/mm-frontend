@@ -11,6 +11,7 @@ import DesignStep from '../steps/designStep';
 import PreviewStep from '../steps/PreviewStep';
 import DetailsStep from '../steps/DetailsStep';
 import CompleteOrderStep from '../steps/completeOrderStep';
+import PaymentSuccessStep from '../steps/paymentSuccessStep';
 import { useWorkflow } from '../store/workflowContext';
 
 // Top-level page component for the multi-step workflow; mounted once by App.js at /workflow/*
@@ -213,7 +214,20 @@ const WorkflowPage = () => {
         }
       />
 
+      {/* Stripe redirects here after checkout — this is what actually marks
+          order.paymentStatus as "paid". It was previously unrouted, so the
+          real checkout flow landed on a blank page and the order could
+          never reach a paid/resettable state. No WorkflowContainer chrome:
+          this is a transient verification screen, not a numbered step. */}
+      <Route path="payment/success" element={<PaymentSuccessStep />} />
+
       <Route index element={<Navigate to="start" replace />} />
+      {/* Anything else under /workflow/* (e.g. a stale bookmark) goes back to the
+          start of the flow. Must be an ABSOLUTE target: resolving the relative
+          "start" from within a "*" wildcard match appends onto the unmatched
+          splat segment instead of replacing it, causing an infinite redirect
+          loop (.../foo/start/start/start/...) rather than landing on /workflow/start. */}
+      <Route path="*" element={<Navigate to="/workflow/start" replace />} />
     </Routes>
   );
 };

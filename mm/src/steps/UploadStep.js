@@ -35,6 +35,7 @@ const UploadStep = () => {
     options,
     order,
     resetWorkflow,
+    wasSessionStale,
   } = useWorkflow();
 
   const [isSaving, setIsSaving] = useState(false);
@@ -58,13 +59,19 @@ const UploadStep = () => {
   // On mount: restore previously entered data from both localStorage (fast) and IndexedDB (authoritative).
   // Two-phase hydration: LS provides immediate render data; IDB overwrites with real file blobs.
   useEffect(() => {
-    // Safety net: if a previous book was already paid for (e.g. the user hit
-    // the browser back button from the paid Download screen instead of
+    // Safety net #1: if a previous book was already paid for (e.g. the user
+    // hit the browser back button from the paid Download screen instead of
     // clicking "Start a New Book"), don't resurrect its stale data here —
     // wipe it and start genuinely fresh. `order` already reflects localStorage
     // at this point (hydrated synchronously by the provider on first render),
     // so this check can't race with the hydration below.
-    if (order?.paymentStatus === 'paid') {
+    //
+    // Safety net #2: if the provider detected the whole session was idle for
+    // too long (wasSessionStale), its localStorage keys are already wiped by
+    // the time this effect runs — but its IndexedDB clear is async and may
+    // still be in flight. Skip loadWorkflowFiles() entirely in that case
+    // rather than racing it, so a stale file list can't flash back into view.
+    if (order?.paymentStatus === 'paid' || wasSessionStale) {
       resetWorkflow();
       // Still unblock the persist-phase effect below — resetWorkflow already
       // put uploadPhase back to 'select', but without this, isHydrated would

@@ -230,4 +230,61 @@ describe('WorkflowProvider', () => {
       expect(screen.getByTestId('order-status')).toHaveTextContent('idle');
     });
   });
+
+  describe('idle session expiry (abandoned workflows should not resume forever)', () => {
+    it('wipes a session that has been untouched for more than 24 hours', async () => {
+      const twoDaysAgo = Date.now() - 2 * 24 * 60 * 60 * 1000;
+      localStorage.setItem('mm_workflow_last_active_v1', String(twoDaysAgo));
+      localStorage.setItem(
+        'mm_workflow_book_details_v1',
+        JSON.stringify({ title: 'Forgotten Book', author: '', category: '', subcategory: '' })
+      );
+      localStorage.setItem('mm_workflow_order_v1', JSON.stringify({ paymentStatus: 'paid', packageId: 'premium' }));
+
+      renderConsumer();
+
+      expect(screen.getByTestId('book-title')).toHaveTextContent('');
+      expect(screen.getByTestId('order-status')).toHaveTextContent('idle');
+      await waitFor(() => expect(clearWorkflowFiles).toHaveBeenCalled());
+    });
+
+    it('keeps a session that was active recently', () => {
+      const fiveMinutesAgo = Date.now() - 5 * 60 * 1000;
+      localStorage.setItem('mm_workflow_last_active_v1', String(fiveMinutesAgo));
+      localStorage.setItem(
+        'mm_workflow_book_details_v1',
+        JSON.stringify({ title: 'Still Working On This', author: '', category: '', subcategory: '' })
+      );
+
+      renderConsumer();
+
+      expect(screen.getByTestId('book-title')).toHaveTextContent('Still Working On This');
+      expect(clearWorkflowFiles).not.toHaveBeenCalled();
+    });
+
+    it('does not wipe anything on a genuinely first visit (no last-active timestamp yet)', () => {
+      localStorage.setItem(
+        'mm_workflow_book_details_v1',
+        JSON.stringify({ title: 'Brand New', author: '', category: '', subcategory: '' })
+      );
+
+      renderConsumer();
+
+      expect(screen.getByTestId('book-title')).toHaveTextContent('Brand New');
+      expect(clearWorkflowFiles).not.toHaveBeenCalled();
+    });
+
+    it('refreshes the last-active timestamp whenever state changes, extending the session', async () => {
+      renderConsumer();
+      const firstStamp = Number(localStorage.getItem('mm_workflow_last_active_v1'));
+      expect(firstStamp).toBeGreaterThan(0);
+
+      act(() => screen.getByText('set-title').click());
+
+      await waitFor(() => {
+        const latestStamp = Number(localStorage.getItem('mm_workflow_last_active_v1'));
+        expect(latestStamp).toBeGreaterThanOrEqual(firstStamp);
+      });
+    });
+  });
 });

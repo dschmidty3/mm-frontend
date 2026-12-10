@@ -99,6 +99,13 @@ describe('CompleteOrderStep — not paid', () => {
     expect(await screen.findByText(/No files found/i)).toBeInTheDocument();
   });
 
+  it('treats an idle-expired session as having no files, rather than racing the provider\'s IndexedDB clear', async () => {
+    localStorage.setItem('mm_workflow_last_active_v1', String(Date.now() - 2 * 24 * 60 * 60 * 1000));
+    renderStep();
+    expect(await screen.findByText(/No files found/i)).toBeInTheDocument();
+    expect(loadWorkflowFiles).not.toHaveBeenCalled();
+  });
+
   it('refresh button re-fetches the file list', async () => {
     renderStep();
     await screen.findByText('book.docx');

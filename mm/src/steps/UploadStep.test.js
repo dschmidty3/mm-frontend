@@ -197,6 +197,22 @@ describe('UploadStep — stale completed-order safety net', () => {
     );
   });
 
+  it('wipes a session idle-expired by the provider instead of hydrating its stale files', async () => {
+    // The provider itself already wiped LS on mount (that logic lives in
+    // workflowContext.js and is tested there) — this test simulates that by
+    // seeding an old last-active timestamp and confirms UploadStep's own
+    // IndexedDB read is skipped rather than raced against the provider's
+    // clearWorkflowFiles() call.
+    localStorage.setItem('mm_workflow_last_active_v1', String(Date.now() - 2 * 24 * 60 * 60 * 1000));
+    loadWorkflowFiles.mockResolvedValue([{ id: 'old1', name: 'forgotten-manuscript.docx', tag: 'Main Manuscript' }]);
+
+    renderUploadStep();
+
+    await waitFor(() => expect(screen.getByText('Upload Your Book Files')).toBeInTheDocument());
+    expect(screen.queryByText('forgotten-manuscript.docx')).not.toBeInTheDocument();
+    expect(loadWorkflowFiles).not.toHaveBeenCalled();
+  });
+
   it('hydrates normally (book title survives) when there is no stale paid order', async () => {
     localStorage.setItem(
       'mm_workflow_book_details_v1',

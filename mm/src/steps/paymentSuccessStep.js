@@ -43,9 +43,9 @@ export default function PaymentSuccessStep() {
           if (cancelled) return;
           setOrder((prev) => ({ ...prev, paymentStatus: 'paid' }));
           setStatus('verified');
-          setMessage('Payment verified (mock). Redirecting to downloads…');
+          setMessage('Payment verified (mock). Redirecting to your order…');
           setTimeout(() => {
-            if (!cancelled) nav('/workflow/download', { replace: true });
+            if (!cancelled) nav('/workflow/order', { replace: true });
           }, 600);
           return;
         }

@@ -10,6 +10,10 @@ import { buildFormattedBook } from '../utils/buildFormattedBook';
 jest.mock('../api/options');
 jest.mock('../utils/fileStore');
 jest.mock('../utils/buildFormattedBook');
+// WorkflowPage pulls in PaymentSuccessStep, which (since REACT_APP_API_BASE_URL
+// is set in .env) takes the real-backend axios.post verification branch — mock
+// it so that unmocked call can't attempt a real network request under jsdom.
+jest.mock('axios');
 
 const OPTIONS = {
   ages: [{ id: 'a1', name: 'Adult', categoryId: '' }],
@@ -59,6 +63,20 @@ describe('WorkflowPage routing', () => {
   it('redirects the bare /workflow/* index to /workflow/start', () => {
     renderWorkflow('/workflow');
     expect(screen.getByText('Upload & Organize')).toBeInTheDocument();
+  });
+
+  it('redirects an unknown /workflow/* path back to the start of the flow', () => {
+    renderWorkflow('/workflow/some-stale-bookmarked-path');
+    expect(screen.getByText('Upload & Organize')).toBeInTheDocument();
+  });
+
+  it('routes /workflow/payment/success to the Stripe-redirect verification screen', async () => {
+    // Regression test: this path previously had no matching Route at all, so
+    // the Stripe success redirect landed on a blank page and order.paymentStatus
+    // never got set to "paid" — the workflow could never reach a resettable
+    // completed state through the real checkout flow.
+    renderWorkflow('/workflow/payment/success?session_id=sess_123');
+    await waitFor(() => expect(screen.getByText('Payment Confirmed')).toBeInTheDocument());
   });
 
   it('gates the Upload step\'s Next button until a file is selected', async () => {

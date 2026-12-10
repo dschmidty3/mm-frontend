@@ -53,7 +53,7 @@ function formatBytes(bytes) {
 
 export default function CompleteOrderStep() {
   const nav = useNavigate();
-  const { manuscriptFiles, bookDetails, details, design, order, setOrder, resetWorkflow } = useWorkflow();
+  const { manuscriptFiles, bookDetails, details, design, order, setOrder, resetWorkflow, wasSessionStale } = useWorkflow();
   // options not needed here — IDs are already stored in bookDetails/details state
 
   const signedIn = isSignedIn();
@@ -70,12 +70,19 @@ export default function CompleteOrderStep() {
   // Ref flag prevents the pending-checkout resume from running twice under React strict mode
   const resumeRanRef = useRef(false);
 
-  // On mount: load IndexedDB files to preview them and gate the Pay button until files are present
+  // On mount: load IndexedDB files to preview them and gate the Pay button until files are present.
+  // If the provider just detected an idle-expired session, its IndexedDB
+  // clear may still be in flight — skip this read entirely rather than risk
+  // showing (and letting the user pay against) blobs that are being deleted.
   useEffect(() => {
     let mounted = true;
     (async () => {
       try {
         setFilesLoading(true);
+        if (wasSessionStale) {
+          if (mounted) setStoredFiles([]);
+          return;
+        }
         const files = await loadWorkflowFiles();
         if (mounted) setStoredFiles(files || []);
       } catch (e) {
@@ -87,6 +94,7 @@ export default function CompleteOrderStep() {
     return () => {
       mounted = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Pre-fill the delivery email from the logged-in user's account email if the field is still empty
